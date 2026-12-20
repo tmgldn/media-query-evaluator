@@ -10,3 +10,8 @@ test("media condition", () => {
   strictEqual(solveMediaCondition(r`((orientation: portrait) and (monochrome))`), "unknown");
   strictEqual(solveMediaCondition(r`(width > 100px)`, { isMediaTypeScreen: "true" }), "unknown");
 });
+
+test("media condition string input", () => {
+  strictEqual(solveMediaCondition("(width > 100px)"), "unknown");
+  strictEqual(solveMediaCondition("???"), "false");
+});

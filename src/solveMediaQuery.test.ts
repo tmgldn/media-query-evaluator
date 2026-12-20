@@ -12,3 +12,19 @@ test("media query", () => {
   strictEqual(solveMediaQuery(r`not all, not all`), "false");
   strictEqual(solveMediaQuery(r`not all, all`), "false");
 });
+
+test("media query string input", () => {
+  strictEqual(solveMediaQuery("screen"), "unknown");
+  strictEqual(solveMediaQuery("???"), "false");
+});
+
+test("media query print type", () => {
+  strictEqual(solveMediaQuery(r`print`, { isMediaTypeScreen: "true" }), "false");
+  strictEqual(solveMediaQuery(r`print`, { isMediaTypeScreen: "false" }), "true");
+});
+
+test("media query legacy browser with only prefix", () => {
+  strictEqual(solveMediaQuery(r`only screen`, { isLegacyBrowser: "true" }), "false");
+  strictEqual(solveMediaQuery(r`only screen`, { isLegacyBrowser: "false" }), "unknown");
+  strictEqual(solveMediaQuery(r`screen`, { isLegacyBrowser: "true" }), "unknown");
+});

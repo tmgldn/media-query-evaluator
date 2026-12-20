@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**!
- * You @license CC-BY-4.0 media-query-evaluator from Tom Golden <oss@tom.bio>.
+ * You @license CC-BY-4.0 media-query-evaluator from Tom Golden <oss@tmgldn.com>.
  *
  * @example
  *

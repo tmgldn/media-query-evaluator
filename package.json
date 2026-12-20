@@ -15,7 +15,7 @@
   "author": {
     "name": "Tom Golden",
     "email": "oss@tmgldn.com",
-    "url": "https://tom.bio"
+    "url": "https://tmgldn.com"
   },
   "bin": {
     "media-query-evaluator": "./dist/index.js"
@@ -39,7 +39,7 @@
     "prepublishOnly": "le prePublish"
   },
   "dependencies": {
-    "media-query-parser": "3.0.2"
+    "media-query-parser": "3.1.2"
   },
   "devDependencies": {
     "lib-easy": "0.7.1"

@@ -85,17 +85,26 @@ export const DEFAULT_KNOWN_FEATURES: SolverConfigInput["features"] = {
   "color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
   "display-mode": {
     type: "discrete",
-    values: ["fullscreen", "standalone", "minimal-ui", "browser"],
+    values: [
+      "application",
+      "fullscreen",
+      "standalone",
+      "minimal-ui",
+      "browser",
+      "picture-in-picture",
+    ],
   },
   "dynamic-range": { type: "discrete", values: ["standard", "high"] },
   "environment-blending": { type: "discrete", values: ["opaque", "additive", "subtractive"] },
   orientation: { type: "discrete", values: ["portrait", "landscape"] },
+  "prefers-bold-text": { type: "discrete", values: ["no-preference", "bold"] },
   "prefers-color-scheme": { type: "discrete", values: ["light", "dark"] },
   "prefers-contrast": { type: "discrete", values: ["no-preference", "less", "more", "custom"] },
   "prefers-reduced-data": { type: "discrete", values: ["no-preference", "reduce"] },
   "prefers-reduced-motion": { type: "discrete", values: ["no-preference", "reduce"] },
   "prefers-reduced-transparency": { type: "discrete", values: ["no-preference", "reduce"] },
   scan: { type: "discrete", values: ["interlace", "progressive"] },
+  "ua-color-scheme": { type: "discrete", values: ["light", "dark"] },
   "video-color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
   "video-dynamic-range": { type: "discrete", values: ["standard", "high"] },
   "any-hover": { type: "discrete", values: ["none", "hover"] },
@@ -169,7 +178,9 @@ export const createSolverConfig = (
   }
   return {
     solveUnknownFeature: solverConfigInput?.solveUnknownFeature ?? (() => "unknown"),
-    solveGeneralEnclosed: solverConfigInput?.solveGeneralEnclosed ?? (() => "unknown"),
+    // Per CSS Media Queries, unrecognized general-enclosed content makes the
+    // query "not all", i.e. always false
+    solveGeneralEnclosed: solverConfigInput?.solveGeneralEnclosed ?? (() => "false"),
     isMediaTypeScreen: solverConfigInput?.isMediaTypeScreen ?? "unknown",
     isLegacyBrowser: solverConfigInput?.isLegacyBrowser ?? "unknown",
     features,

@@ -143,10 +143,9 @@ export const compareLength = (
     }
   } else {
     if (hasAbsoluteLengthUnit(b_)) {
-      const reversed = compareLength(b_, a_);
-      if (reversed === "lt") return "gt";
-      else if (reversed === "gt") return "lt";
-      else return reversed;
+      // the recursive call compares an absolute length against a relative one, which can
+      // only result in "eq" (both zero) or "unknown", so its result is returned as-is
+      return compareLength(b_, a_);
     } else {
       // TODO: better static analysis, would require "gte" and "lte"
       // e.g. min <= w,h,i,b <= max, relative units are non negative etc

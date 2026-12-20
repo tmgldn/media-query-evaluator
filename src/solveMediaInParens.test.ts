@@ -13,3 +13,9 @@ test("media in parens", () => {
   strictEqual(solveMediaInParens(r`((orientation: portrait) and (monochrome))`), "unknown");
   strictEqual(solveMediaInParens(r`(width > 100px)`, { isMediaTypeScreen: "true" }), "unknown");
 });
+
+test("media in parens string input", () => {
+  strictEqual(solveMediaInParens("width > 100px"), "unknown");
+  strictEqual(solveMediaInParens("???"), "false");
+  strictEqual(solveMediaInParens(")("), "false");
+});

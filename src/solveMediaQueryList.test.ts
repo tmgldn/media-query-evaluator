@@ -1,8 +1,12 @@
 import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
 import type { FeatureNode } from "media-query-parser";
-import { parseMediaQueryList } from "media-query-parser";
-import { solveMediaQueryList } from "./solveMediaQueryList.ts";
+import { isParserError, parseMediaFeature, parseMediaQueryList } from "media-query-parser";
+import {
+  createSolverConfig,
+  solveMediaQueryList,
+  solveMediaQueryList_,
+} from "./solveMediaQueryList.ts";
 import { isValueRatio } from "./valueHelpers.ts";
 
 const r = ([s = ""]: TemplateStringsArray) => parseMediaQueryList(s);
@@ -57,6 +61,36 @@ test("boolean features", () => {
   );
 });
 
+test("display-mode values", () => {
+  strictEqual(solveMediaQueryList(r`(display-mode: application)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(display-mode: fullscreen)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(display-mode: picture-in-picture)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(display-mode: browser)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(display-mode: villain)`), "false");
+});
+
+test("ua-color-scheme", () => {
+  strictEqual(solveMediaQueryList(r`(ua-color-scheme: light)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(ua-color-scheme: dark)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(ua-color-scheme: sepia)`), "false");
+  strictEqual(solveMediaQueryList(r`(ua-color-scheme)`), "true");
+});
+
+test("prefers-bold-text", () => {
+  strictEqual(solveMediaQueryList(r`(prefers-bold-text: bold)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-bold-text: no-preference)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-bold-text: bolder)`), "false");
+  strictEqual(solveMediaQueryList(r`(prefers-bold-text)`), "unknown");
+});
+
+test("no-preference evaluates false in boolean context", () => {
+  strictEqual(solveMediaQueryList(r`(prefers-reduced-motion)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-reduced-transparency)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-contrast)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-reduced-data)`), "unknown");
+  strictEqual(solveMediaQueryList(r`(prefers-color-scheme)`), "true");
+});
+
 test("value features", () => {
   strictEqual(solveMediaQueryList(r`(aspect-ratio: 2/1)`), "unknown");
   strictEqual(solveMediaQueryList(r`(aspect-ratio: 2/1)`, { solveUnknownFeature }), "true");
@@ -98,4 +132,43 @@ test("mq conditions (not)", () => {
   strictEqual(solveMediaQueryList(r`(not (width >= 0))`), "false");
   strictEqual(solveMediaQueryList(r`(not (width > 0))`), "unknown");
   strictEqual(solveMediaQueryList(r`(not (width < 0))`), "true");
+});
+
+test("query list string input", () => {
+  strictEqual(solveMediaQueryList("(width > 100px)"), "unknown");
+  strictEqual(solveMediaQueryList("???"), "false");
+});
+
+test("query list parser error input", () => {
+  const err = parseMediaFeature("???");
+  if (!isParserError(err)) throw new Error("expected a parser error");
+  strictEqual(solveMediaQueryList(err), "false");
+});
+
+test("query list with no queries", () => {
+  strictEqual(solveMediaQueryList_({ _t: "query-list", nodes: [] }, createSolverConfig()), "true");
+});
+
+test("query list with empty queries", () => {
+  strictEqual(solveMediaQueryList(r`,`), "false");
+  strictEqual(solveMediaQueryList(r`screen,,print`), "unknown");
+});
+
+test("general enclosed", () => {
+  strictEqual(solveMediaQueryList(r`(aspect-ratio: -2/-1)`), "false");
+  strictEqual(
+    solveMediaQueryList(r`(aspect-ratio: -2/-1)`, { solveGeneralEnclosed: () => "true" }),
+    "true",
+  );
+});
+
+test("discrete feature without values (js runtime)", () => {
+  strictEqual(
+    solveMediaQueryList(r`(my-discrete: x)`, {
+      features: {
+        "my-discrete": { type: "discrete" } as unknown as { type: "discrete"; values: string[] },
+      },
+    }),
+    "false",
+  );
 });

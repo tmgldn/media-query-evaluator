@@ -46,7 +46,9 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
       if (feature.context === "boolean") {
         const canBeFalsy =
           (featureData.type === "discrete" &&
-            (featureData.values.has("none") || featureData.values.has(0))) ||
+            (featureData.values.has("none") ||
+              featureData.values.has("no-preference") ||
+              featureData.values.has(0))) ||
           (featureData.type === "range" &&
             (featureData.valueType === "ratio"
               ? featureData.canNumeratorBeZero
