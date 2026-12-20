@@ -23,7 +23,19 @@ export { evaluateMediaCondition } from "./evaluateMediaCondition.ts";
 export { evaluateMediaFeature } from "./evaluateMediaFeature.ts";
 export { evaluateMediaInParens } from "./evaluateMediaInParens.ts";
 export { evaluateMediaQuery } from "./evaluateMediaQuery.ts";
-export { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
+export type {
+  EvaluateOptions,
+  FeatureKnowledge,
+  Kleene3,
+  ResolvedFeature,
+} from "./evaluateMediaQueryList.ts";
+export {
+  and,
+  DEFAULT_KNOWN_FEATURES,
+  evaluateMediaQueryList,
+  not,
+  or,
+} from "./evaluateMediaQueryList.ts";
 export * from "./valueHelpers.ts";
 
 /* CLI Entrypoint */

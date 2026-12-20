@@ -1,18 +1,16 @@
-import type { ConditionNode, ParserError } from "media-query-parser";
+import type { ConditionNode } from "media-query-parser";
 import { isParserError, parseMediaCondition } from "media-query-parser";
 import { evaluateMediaInParens_ } from "./evaluateMediaInParens.ts";
-import type { EvaluatorConfig, EvaluatorConfigInput, Kleene3 } from "./evaluateMediaQueryList.ts";
+import type { EvaluateOptions, EvaluatorConfig, Kleene3 } from "./evaluateMediaQueryList.ts";
 import { and, createEvaluatorConfig, not, or } from "./evaluateMediaQueryList.ts";
 
 export const evaluateMediaCondition = (
-  condition: string | ConditionNode | ParserError,
-  configInput?: EvaluatorConfigInput,
+  condition: string | ConditionNode,
+  options?: EvaluateOptions,
 ): Kleene3 => {
   const mc = typeof condition === "string" ? parseMediaCondition(condition) : condition;
 
-  return isParserError(mc)
-    ? "false"
-    : evaluateMediaCondition_(mc, createEvaluatorConfig(configInput));
+  return isParserError(mc) ? "false" : evaluateMediaCondition_(mc, createEvaluatorConfig(options));
 };
 
 export const evaluateMediaCondition_ = (

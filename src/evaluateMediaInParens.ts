@@ -2,12 +2,12 @@ import type { InParensNode, ParserError } from "media-query-parser";
 import { isParserError, parseMediaCondition } from "media-query-parser";
 import { evaluateMediaCondition_ } from "./evaluateMediaCondition.ts";
 import { evaluateMediaFeature_ } from "./evaluateMediaFeature.ts";
-import type { EvaluatorConfig, EvaluatorConfigInput, Kleene3 } from "./evaluateMediaQueryList.ts";
+import type { EvaluateOptions, EvaluatorConfig, Kleene3 } from "./evaluateMediaQueryList.ts";
 import { createEvaluatorConfig } from "./evaluateMediaQueryList.ts";
 
 export const evaluateMediaInParens = (
-  inParens: string | InParensNode | ParserError,
-  configInput?: EvaluatorConfigInput,
+  inParens: string | InParensNode,
+  options?: EvaluateOptions,
 ): Kleene3 => {
   let ip: InParensNode | ParserError;
   if (typeof inParens === "string") {
@@ -17,9 +17,7 @@ export const evaluateMediaInParens = (
     ip = inParens;
   }
 
-  return isParserError(ip)
-    ? "false"
-    : evaluateMediaInParens_(ip, createEvaluatorConfig(configInput));
+  return isParserError(ip) ? "false" : evaluateMediaInParens_(ip, createEvaluatorConfig(options));
 };
 
 export const evaluateMediaInParens_ = (

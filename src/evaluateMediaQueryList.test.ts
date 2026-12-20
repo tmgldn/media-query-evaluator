@@ -1,21 +1,25 @@
-import { strictEqual } from "node:assert/strict";
+import { strictEqual, throws } from "node:assert/strict";
 import { test } from "node:test";
-import type { FeatureNode } from "media-query-parser";
-import { isParserError, parseMediaFeature, parseMediaQueryList } from "media-query-parser";
+import { isParserError, parseMediaQueryList } from "media-query-parser";
+import type { Kleene3, ResolvedFeature } from "./evaluateMediaQueryList.ts";
 import {
+  and,
   createEvaluatorConfig,
   evaluateMediaQueryList,
   evaluateMediaQueryList_,
+  not,
+  or,
 } from "./evaluateMediaQueryList.ts";
-import { isValueRatio } from "./valueHelpers.ts";
 
-const r = ([s = ""]: TemplateStringsArray) => parseMediaQueryList(s);
+const r = ([s = ""]: TemplateStringsArray) => {
+  const node = parseMediaQueryList(s);
+  if (isParserError(node)) throw new Error(`unexpected parse error in test: ${s}`);
+  return node;
+};
 
-const evaluateUnknownFeature = (f: FeatureNode) => {
-  if (f.feature === "aspect-ratio" && f.context === "value") {
-    const n =
-      isValueRatio(f.value) &&
-      (f.value._t === "number" ? f.value.value : f.value.left / f.value.right);
+const resolveFeature = (f: ResolvedFeature): Kleene3 => {
+  if (f.name === "aspect-ratio" && f.context === "value") {
+    const n = typeof f.value === "number" ? f.value : NaN;
     return n === 2 ? "true" : "false";
   }
   return "unknown";
@@ -27,10 +31,21 @@ test("simple", () => {
   strictEqual(evaluateMediaQueryList(r`screen`), "unknown");
   strictEqual(evaluateMediaQueryList(r`print`), "unknown");
   strictEqual(evaluateMediaQueryList(r`not all`), "false");
-  strictEqual(evaluateMediaQueryList(r`screen`, { isMediaTypeScreen: "true" }), "true");
-  strictEqual(evaluateMediaQueryList(r`screen`, { isMediaTypeScreen: "false" }), "false");
-  strictEqual(evaluateMediaQueryList(r`print`, { isMediaTypeScreen: "true" }), "false");
-  strictEqual(evaluateMediaQueryList(r`print`, { isMediaTypeScreen: "false" }), "true");
+  strictEqual(evaluateMediaQueryList(r`not screen`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`not print`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`screen`, { isPrint: "false" }), "true");
+  strictEqual(evaluateMediaQueryList(r`screen`, { isPrint: "true" }), "false");
+  strictEqual(evaluateMediaQueryList(r`screen`, { isPrint: "unknown" }), "unknown");
+  strictEqual(evaluateMediaQueryList(r`print`, { isPrint: "true" }), "true");
+  strictEqual(evaluateMediaQueryList(r`print`, { isPrint: "false" }), "false");
+  strictEqual(evaluateMediaQueryList(r`print`, { isPrint: "unknown" }), "unknown");
+});
+
+test("only prefix is a no-op", () => {
+  strictEqual(evaluateMediaQueryList(r`only screen`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`only print`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`only screen`, { isPrint: "true" }), "false");
+  strictEqual(evaluateMediaQueryList(r`only print`, { isPrint: "true" }), "true");
 });
 
 test("mql combos", () => {
@@ -54,8 +69,8 @@ test("boolean features", () => {
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio)`), "unknown");
   strictEqual(
     evaluateMediaQueryList(r`(aspect-ratio)`, {
-      evaluateUnknownFeature: (f) =>
-        f.feature === "aspect-ratio" && f.context === "boolean" ? "true" : "false",
+      resolveFeature: (f) =>
+        f.name === "aspect-ratio" && f.context === "boolean" ? "true" : "false",
     }),
     "true",
   );
@@ -93,19 +108,13 @@ test("no-preference evaluates false in boolean context", () => {
 
 test("value features", () => {
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2/1)`), "unknown");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { evaluateUnknownFeature }), "true");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2)`, { evaluateUnknownFeature }), "true");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 4/2)`, { evaluateUnknownFeature }), "true");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 3)`, { evaluateUnknownFeature }), "false");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 6/2)`, { evaluateUnknownFeature }), "false");
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: -2/-1)`, { evaluateUnknownFeature }),
-    "false",
-  );
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 2e5/1e5)`, { evaluateUnknownFeature }),
-    "true",
-  );
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { resolveFeature }), "true");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2)`, { resolveFeature }), "true");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 4/2)`, { resolveFeature }), "true");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 3)`, { resolveFeature }), "false");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 6/2)`, { resolveFeature }), "false");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: -2/-1)`, { resolveFeature }), "false");
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2e5/1e5)`, { resolveFeature }), "true");
 });
 
 test("range features", () => {
@@ -143,12 +152,7 @@ test("mq conditions (not)", () => {
 test("query list string input", () => {
   strictEqual(evaluateMediaQueryList("(width > 100px)"), "unknown");
   strictEqual(evaluateMediaQueryList("???"), "false");
-});
-
-test("query list parser error input", () => {
-  const err = parseMediaFeature("???");
-  if (!isParserError(err)) throw new Error("expected a parser error");
-  strictEqual(evaluateMediaQueryList(err), "false");
+  strictEqual(evaluateMediaQueryList("screen;"), "false");
 });
 
 test("query list with no queries", () => {
@@ -179,5 +183,84 @@ test("discrete feature without values (js runtime)", () => {
       },
     }),
     "false",
+  );
+});
+
+test("resolveFeature receives a normalized feature", () => {
+  const seen: ResolvedFeature[] = [];
+  const capture = (f: ResolvedFeature): Kleene3 => {
+    seen.push(f);
+    return "unknown";
+  };
+  const last = (): ResolvedFeature => {
+    const f = seen[seen.length - 1];
+    if (f === undefined) throw new Error("expected a captured feature");
+    return f;
+  };
+
+  evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { resolveFeature: capture });
+  strictEqual(seen.length, 1);
+  strictEqual(last().name, "aspect-ratio");
+  strictEqual(last().context, "value");
+  strictEqual(last().value, 2);
+  strictEqual(last().raw._t, "feature");
+
+  evaluateMediaQueryList(r`(color: 5)`, { resolveFeature: capture });
+  strictEqual(last().value, 5);
+
+  evaluateMediaQueryList(r`(orientation: portrait)`, { resolveFeature: capture });
+  strictEqual(last().value, "portrait");
+
+  evaluateMediaQueryList(r`(width: 100px)`, { resolveFeature: capture });
+  strictEqual(last().value, "100px");
+
+  evaluateMediaQueryList(r`(width)`, { resolveFeature: capture });
+  strictEqual(last().context, "boolean");
+  strictEqual(last().value, null);
+
+  evaluateMediaQueryList(r`(width > 100px)`, { resolveFeature: capture });
+  strictEqual(last().context, "range");
+  strictEqual(last().value, "100px");
+});
+
+test("kleene3 validation", () => {
+  throws(
+    () =>
+      evaluateMediaQueryList(r`(width > 100px)`, {
+        resolveFeature: () => false as unknown as Kleene3,
+      }),
+    /resolveFeature\(\) return value must be "true", "false", or "unknown"/,
+  );
+  throws(
+    () =>
+      evaluateMediaQueryList(r`(width > 100px)`, {
+        resolveFeature: () => undefined as unknown as Kleene3,
+      }),
+    TypeError,
+  );
+  throws(
+    () =>
+      evaluateMediaQueryList(r`(width > 100px)`, {
+        resolveFeature: () => "yes" as unknown as Kleene3,
+      }),
+    TypeError,
+  );
+  throws(
+    () =>
+      evaluateMediaQueryList(r`(aspect-ratio: -2/-1)`, {
+        evaluateGeneralEnclosed: () => 1 as unknown as Kleene3,
+      }),
+    /evaluateGeneralEnclosed\(\) return value must be "true", "false", or "unknown"/,
+  );
+  throws(() => not("yes" as unknown as Kleene3), /not\(\) argument/);
+  throws(() => and("true", 0 as unknown as Kleene3), /and\(\) argument/);
+  throws(() => or(false as unknown as Kleene3), /or\(\) argument/);
+  throws(
+    () => evaluateMediaQueryList(r`screen`, { isPrint: "yes" as unknown as Kleene3 }),
+    /isPrint option must be "true", "false", or "unknown"/,
+  );
+  throws(
+    () => evaluateMediaQueryList(r`screen`, { isPrint: false as unknown as Kleene3 }),
+    /isPrint option/,
   );
 });

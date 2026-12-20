@@ -30,7 +30,7 @@ evaluateMediaQueryList(`(width > 100px)`);
 // => "unknown"
 evaluateMediaQueryList(`(width > 100px)`, {
   // this function can be modified to provide custom functionality
-  evaluateUnknownFeature: (featureNode) => "true",
+  resolveFeature: () => "true",
 });
 // => "true"
 ```

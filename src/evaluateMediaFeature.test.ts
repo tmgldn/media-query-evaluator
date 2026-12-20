@@ -1,12 +1,16 @@
 import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
-import { parseMediaFeature } from "media-query-parser";
+import { isParserError, parseMediaFeature } from "media-query-parser";
 import { evaluateMediaFeature } from "./evaluateMediaFeature.ts";
-import type { EvaluatorConfigInput } from "./evaluateMediaQueryList.ts";
+import type { FeatureKnowledge } from "./evaluateMediaQueryList.ts";
 
-const r = ([s = ""]: TemplateStringsArray) => parseMediaFeature(s);
+const r = ([s = ""]: TemplateStringsArray) => {
+  const node = parseMediaFeature(s);
+  if (isParserError(node)) throw new Error(`unexpected parse error in test: ${s}`);
+  return node;
+};
 
-const customFeatures: EvaluatorConfigInput["features"] = {
+const customFeatures: Record<string, FeatureKnowledge> = {
   "my-int": { type: "range", valueType: "integer", canBeZero: false, canBeNegative: false },
   "my-len": { type: "range", valueType: "length", canBeZero: false, canBeNegative: false },
   "my-res": { type: "range", valueType: "resolution", canBeZero: false, canBeNegative: false },
@@ -26,10 +30,13 @@ const customFeatures: EvaluatorConfigInput["features"] = {
 const withCustom = { features: customFeatures };
 
 test("media feature", () => {
-  strictEqual(evaluateMediaFeature(r``), "false");
-  strictEqual(evaluateMediaFeature(r`((orientation: portrait) and (monochrome))`), "false");
-  strictEqual(evaluateMediaFeature(r`(width > 100px)`, { isMediaTypeScreen: "true" }), "unknown");
-  strictEqual(evaluateMediaFeature(r`general(enclosed)`), "false");
+  strictEqual(evaluateMediaFeature(r`(width > 100px)`), "unknown");
+});
+
+test("media feature parse errors", () => {
+  strictEqual(evaluateMediaFeature(""), "false");
+  strictEqual(evaluateMediaFeature("((orientation: portrait) and (monochrome))"), "false");
+  strictEqual(evaluateMediaFeature("general(enclosed)"), "false");
 });
 
 test("media feature string input", () => {
@@ -42,7 +49,7 @@ test("discrete feature in value context", () => {
   strictEqual(evaluateMediaFeature(r`(grid: 0)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(grid: 2)`), "false");
   strictEqual(evaluateMediaFeature(r`(grid: 1.5)`), "false");
-  strictEqual(evaluateMediaFeature(r`(grid: 1)`, { evaluateUnknownFeature: () => "true" }), "true");
+  strictEqual(evaluateMediaFeature(r`(grid: 1)`, { resolveFeature: () => "true" }), "true");
 });
 
 test("integer feature in value context", () => {
