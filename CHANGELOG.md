@@ -2,6 +2,8 @@
 
 ## v0.1.4
 
+## v0.1.4
+
 ### Fixes and internal changes
 
 - ci: release v0.1.4
