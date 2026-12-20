@@ -1,6 +1,6 @@
 {
   "name": "media-query-evaluator",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Solve and evaluate media queries",
   "type": "module",
   "licence": "CC BY 4.0",
