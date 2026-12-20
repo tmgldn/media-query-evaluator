@@ -10,12 +10,12 @@ XZX_BADGE_LICENCE_ZXZ XZX_BADGE_COVERAGE_ZXZ
 
 ## Why?
 
-Media queries in CSS can be statically analyzed to determine if they will always match, never
+Media queries in CSS can be statically analysed to determine if they will always match, never
 match, or depend on the environment. This is useful for:
 
 - **Dead code elimination** - remove media queries that never match
 - **Simplification** - replace always-true queries with `@media all`
-- **Analysis** - understand the behavior of media queries at build time
+- **Analysis** - understand the behaviour of media queries at build time
 
 ## Example
 
