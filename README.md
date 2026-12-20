@@ -2,7 +2,7 @@
 
 # media-query-evaluator
 
-![npm: v0.1.4](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 10.2kB](docs/badges/badge.size.svg)
+![npm: v0.1.5](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 10.2kB](docs/badges/badge.size.svg)
 ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 79%](docs/badges/badge.coverage.svg)
 
 - **Solve CSS media queries** - detect if they always match, never match, or are unknown

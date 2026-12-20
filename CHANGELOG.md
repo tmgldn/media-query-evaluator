@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.5
+
+### Fixes and internal changes
+
+- ci: release v0.1.5
+- ci: release v0.1.4
+
 ## v0.1.4
 
 ## v0.1.4
