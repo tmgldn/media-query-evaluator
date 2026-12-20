@@ -5,7 +5,7 @@
 ![npm: v0.1.5](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 10.2kB](docs/badges/badge.size.svg)
 ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 79%](docs/badges/badge.coverage.svg)
 
-- **Solve CSS media queries** - detect if they always match, never match, or are unknown
+- **Evaluate CSS media queries** - detect if they always match, never match, or are unknown
 - **Detect useless media queries** - find ones that can safely be removed
 - **TypeScript friendly**
 - **Zero-config** - works out of the box with sensible defaults for all standard media features
@@ -22,17 +22,17 @@ match, or depend on the environment. This is useful for:
 ## Example
 
 ```ts
-import { solveMediaQueryList } from "media-query-evaluator";
+import { evaluateMediaQueryList } from "media-query-evaluator";
 
-solveMediaQueryList(`not all`);
+evaluateMediaQueryList(`not all`);
 // => "false"
-solveMediaQueryList(`all`);
+evaluateMediaQueryList(`all`);
 // => "true"
-solveMediaQueryList(`(width > 100px)`);
+evaluateMediaQueryList(`(width > 100px)`);
 // => "unknown"
-solveMediaQueryList(`(width > 100px)`, {
+evaluateMediaQueryList(`(width > 100px)`, {
   // this function can be modified to provide custom functionality
-  solveUnknownFeature: (featureNode) => "true",
+  evaluateUnknownFeature: (featureNode) => "true",
 });
 // => "true"
 ```

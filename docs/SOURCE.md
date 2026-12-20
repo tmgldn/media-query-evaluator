@@ -3,7 +3,7 @@
 XZX_BADGE_NPM_ZXZ XZX_BADGE_TYPES_ZXZ XZX_BADGE_DEPENDENCIES_ZXZ XZX_BADGE_SIZE_ZXZ
 XZX_BADGE_LICENCE_ZXZ XZX_BADGE_COVERAGE_ZXZ
 
-- **Solve CSS media queries** - detect if they always match, never match, or are unknown
+- **Evaluate CSS media queries** - detect if they always match, never match, or are unknown
 - **Detect useless media queries** - find ones that can safely be removed
 - **TypeScript friendly**
 - **Zero-config** - works out of the box with sensible defaults for all standard media features
@@ -20,17 +20,17 @@ match, or depend on the environment. This is useful for:
 ## Example
 
 ```ts
-import { solveMediaQueryList } from "media-query-evaluator";
+import { evaluateMediaQueryList } from "media-query-evaluator";
 
-solveMediaQueryList(`not all`);
+evaluateMediaQueryList(`not all`);
 // => "false"
-solveMediaQueryList(`all`);
+evaluateMediaQueryList(`all`);
 // => "true"
-solveMediaQueryList(`(width > 100px)`);
+evaluateMediaQueryList(`(width > 100px)`);
 // => "unknown"
-solveMediaQueryList(`(width > 100px)`, {
+evaluateMediaQueryList(`(width > 100px)`, {
   // this function can be modified to provide custom functionality
-  solveUnknownFeature: (featureNode) => "true",
+  evaluateUnknownFeature: (featureNode) => "true",
 });
 // => "true"
 ```

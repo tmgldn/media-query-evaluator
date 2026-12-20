@@ -1,8 +1,8 @@
 import type { FeatureNode, ParserError } from "media-query-parser";
 import { isParserError, parseMediaFeature } from "media-query-parser";
-import { solveMediaCondition_ } from "./solveMediaCondition.ts";
-import type { Kleene3, SolverConfig, SolverConfigInput } from "./solveMediaQueryList.ts";
-import { createSolverConfig } from "./solveMediaQueryList.ts";
+import { evaluateMediaCondition_ } from "./evaluateMediaCondition.ts";
+import type { EvaluatorConfig, EvaluatorConfigInput, Kleene3 } from "./evaluateMediaQueryList.ts";
+import { createEvaluatorConfig } from "./evaluateMediaQueryList.ts";
 import {
   compareLength,
   compareRatio,
@@ -13,21 +13,23 @@ import {
   isValueResolution,
 } from "./valueHelpers.ts";
 
-export const solveMediaFeature = (
+export const evaluateMediaFeature = (
   feature: string | FeatureNode | ParserError,
-  configInput?: SolverConfigInput,
+  configInput?: EvaluatorConfigInput,
 ): Kleene3 => {
   const mf = typeof feature === "string" ? parseMediaFeature(feature) : feature;
 
-  return isParserError(mf) ? "false" : solveMediaFeature_(mf, createSolverConfig(configInput));
+  return isParserError(mf)
+    ? "false"
+    : evaluateMediaFeature_(mf, createEvaluatorConfig(configInput));
 };
 
-export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): Kleene3 => {
+export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorConfig): Kleene3 => {
   const isMin = feature.feature.startsWith("min-");
   const isMax = feature.feature.startsWith("max-");
 
   if ((isMin || isMax) && feature.context === "value" && feature.value._t !== "ident") {
-    return solveMediaFeature_(
+    return evaluateMediaFeature_(
       {
         _t: "feature",
         context: "range",
@@ -54,7 +56,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
               ? featureData.canNumeratorBeZero
               : featureData.canBeZero));
 
-        return canBeFalsy ? config.solveUnknownFeature(feature) : "true";
+        return canBeFalsy ? config.evaluateUnknownFeature(feature) : "true";
       } else if (feature.context === "value") {
         // TODO: support min- and max-
         if (featureData.type === "discrete") {
@@ -66,7 +68,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
           } else {
             return "false";
           }
-          return featureData.values.has(value) ? config.solveUnknownFeature(feature) : "false";
+          return featureData.values.has(value) ? config.evaluateUnknownFeature(feature) : "false";
         } else {
           // range feature in value context
           if (featureData.valueType === "integer") {
@@ -74,7 +76,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
               const isImpossible =
                 (feature.value.value < 0 && !featureData.canBeNegative) ||
                 (feature.value.value === 0 && !featureData.canBeZero);
-              return isImpossible ? "false" : config.solveUnknownFeature(feature);
+              return isImpossible ? "false" : config.evaluateUnknownFeature(feature);
             } else {
               return "false";
             }
@@ -90,7 +92,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
               const isImpossible =
                 (comparison === "lt" && !featureData.canBeNegative) ||
                 (comparison === "eq" && !featureData.canBeZero);
-              return isImpossible ? "false" : config.solveUnknownFeature(feature);
+              return isImpossible ? "false" : config.evaluateUnknownFeature(feature);
             } else {
               return "false";
             }
@@ -104,7 +106,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
                 end: 0,
               });
               const isImpossible = comparison === "eq" && !featureData.canNumeratorBeZero;
-              return isImpossible ? "false" : config.solveUnknownFeature(feature);
+              return isImpossible ? "false" : config.evaluateUnknownFeature(feature);
             } else {
               return "false";
             }
@@ -120,7 +122,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
               const isImpossible =
                 (comparison === "lt" && !featureData.canBeNegative) ||
                 (comparison === "eq" && !featureData.canBeZero);
-              return isImpossible ? "false" : config.solveUnknownFeature(feature);
+              return isImpossible ? "false" : config.evaluateUnknownFeature(feature);
             } else {
               return "false";
             }
@@ -131,7 +133,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
           return "false";
         } else {
           if (feature.ops === 2) {
-            return solveMediaCondition_(
+            return evaluateMediaCondition_(
               {
                 _t: "condition",
                 op: "and",
@@ -205,7 +207,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
 
                 if (isAlways) return "true";
 
-                return config.solveUnknownFeature(feature);
+                return config.evaluateUnknownFeature(feature);
               } else {
                 return "false";
               }
@@ -241,7 +243,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
 
                 if (isAlways) return "true";
 
-                return config.solveUnknownFeature(feature);
+                return config.evaluateUnknownFeature(feature);
               } else {
                 return "false";
               }
@@ -269,7 +271,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
 
                 if (isAlways) return "true";
 
-                return config.solveUnknownFeature(feature);
+                return config.evaluateUnknownFeature(feature);
               } else {
                 return "false";
               }
@@ -297,7 +299,7 @@ export const solveMediaFeature_ = (feature: FeatureNode, config: SolverConfig): 
 
                 if (isAlways) return "true";
 
-                return config.solveUnknownFeature(feature);
+                return config.evaluateUnknownFeature(feature);
               } else {
                 return "false";
               }

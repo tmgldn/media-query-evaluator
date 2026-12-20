@@ -5,7 +5,7 @@ import type {
   QueryListNode,
 } from "media-query-parser";
 import { isParserError, parseMediaQueryList } from "media-query-parser";
-import { solveMediaQuery_ } from "./solveMediaQuery.ts";
+import { evaluateMediaQuery_ } from "./evaluateMediaQuery.ts";
 
 export type Kleene3 = "true" | "false" | "unknown";
 export const not = (kleene3: Kleene3): Kleene3 => {
@@ -28,9 +28,9 @@ export const or = (...kleene3s: Kleene3[]): Kleene3 => {
   }, "false");
 };
 
-export type SolverConfig = {
-  solveUnknownFeature: (node: FeatureNode) => Kleene3;
-  solveGeneralEnclosed: (node: GeneralEnclosedNode) => Kleene3;
+export type EvaluatorConfig = {
+  evaluateUnknownFeature: (node: FeatureNode) => Kleene3;
+  evaluateGeneralEnclosed: (node: GeneralEnclosedNode) => Kleene3;
   isLegacyBrowser: Kleene3;
   isMediaTypeScreen: Kleene3;
   features: Map<
@@ -55,8 +55,8 @@ export type SolverConfig = {
       }
   >;
 };
-export type SolverConfigInput = Partial<
-  Omit<SolverConfig, "features"> & {
+export type EvaluatorConfigInput = Partial<
+  Omit<EvaluatorConfig, "features"> & {
     features: Record<
       string,
       | {
@@ -81,7 +81,7 @@ export type SolverConfigInput = Partial<
   }
 >;
 
-export const DEFAULT_KNOWN_FEATURES: SolverConfigInput["features"] = {
+export const DEFAULT_KNOWN_FEATURES: EvaluatorConfigInput["features"] = {
   "color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
   "display-mode": {
     type: "discrete",
@@ -162,13 +162,13 @@ export const DEFAULT_KNOWN_FEATURES: SolverConfigInput["features"] = {
 const entries = <T extends string, U>(obj: Record<T, U>): [T, U][] =>
   Object.entries(obj) as [T, U][];
 
-export const createSolverConfig = (
-  solverConfigInput?: SolverConfigInput | undefined,
-): SolverConfig => {
-  const features: SolverConfig["features"] = new Map();
+export const createEvaluatorConfig = (
+  evaluatorConfigInput?: EvaluatorConfigInput | undefined,
+): EvaluatorConfig => {
+  const features: EvaluatorConfig["features"] = new Map();
   for (const [name, data] of entries({
     ...DEFAULT_KNOWN_FEATURES,
-    ...solverConfigInput?.features,
+    ...evaluatorConfigInput?.features,
   })) {
     if (data.type === "discrete") {
       features.set(name, { ...data, values: new Set(data.values ?? []) });
@@ -177,32 +177,34 @@ export const createSolverConfig = (
     }
   }
   return {
-    solveUnknownFeature: solverConfigInput?.solveUnknownFeature ?? (() => "unknown"),
+    evaluateUnknownFeature: evaluatorConfigInput?.evaluateUnknownFeature ?? (() => "unknown"),
     // Per CSS Media Queries, unrecognized general-enclosed content makes the
     // query "not all", i.e. always false
-    solveGeneralEnclosed: solverConfigInput?.solveGeneralEnclosed ?? (() => "false"),
-    isMediaTypeScreen: solverConfigInput?.isMediaTypeScreen ?? "unknown",
-    isLegacyBrowser: solverConfigInput?.isLegacyBrowser ?? "unknown",
+    evaluateGeneralEnclosed: evaluatorConfigInput?.evaluateGeneralEnclosed ?? (() => "false"),
+    isMediaTypeScreen: evaluatorConfigInput?.isMediaTypeScreen ?? "unknown",
+    isLegacyBrowser: evaluatorConfigInput?.isLegacyBrowser ?? "unknown",
     features,
   };
 };
 
-export const solveMediaQueryList = (
+export const evaluateMediaQueryList = (
   mediaQueryList: string | QueryListNode | ParserError,
-  configInput?: SolverConfigInput,
+  configInput?: EvaluatorConfigInput,
 ): Kleene3 => {
   const mql =
     typeof mediaQueryList === "string" ? parseMediaQueryList(mediaQueryList) : mediaQueryList;
 
-  return isParserError(mql) ? "false" : solveMediaQueryList_(mql, createSolverConfig(configInput));
+  return isParserError(mql)
+    ? "false"
+    : evaluateMediaQueryList_(mql, createEvaluatorConfig(configInput));
 };
 
-export const solveMediaQueryList_ = (
+export const evaluateMediaQueryList_ = (
   mediaQueryList: QueryListNode,
-  config: SolverConfig,
+  config: EvaluatorConfig,
 ): Kleene3 => {
   const results = mediaQueryList.nodes.map((q) =>
-    q === undefined ? "false" : solveMediaQuery_(q, config),
+    q === undefined ? "false" : evaluateMediaQuery_(q, config),
   );
 
   if (results.length === 0) {

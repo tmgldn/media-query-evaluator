@@ -6,29 +6,29 @@
  * @example
  *
  * ```ts
- * import { solveMediaQueryList } from "media-query-evaluator";
+ * import { evaluateMediaQueryList } from "media-query-evaluator";
  *
- * solveMediaQueryList(`not all`);
+ * evaluateMediaQueryList(`not all`);
  * // => "false"
- * solveMediaQueryList(`all`);
+ * evaluateMediaQueryList(`all`);
  * // => "true"
- * solveMediaQueryList(`(width > 100px)`);
+ * evaluateMediaQueryList(`(width > 100px)`);
  * // => "unknown"
  * ```
  *
  * Internal reminder: every exported _module_ plus exports within should have a JSDoc comment.
  */
 
-export { solveMediaCondition } from "./solveMediaCondition.ts";
-export { solveMediaFeature } from "./solveMediaFeature.ts";
-export { solveMediaInParens } from "./solveMediaInParens.ts";
-export { solveMediaQuery } from "./solveMediaQuery.ts";
-export { solveMediaQueryList } from "./solveMediaQueryList.ts";
+export { evaluateMediaCondition } from "./evaluateMediaCondition.ts";
+export { evaluateMediaFeature } from "./evaluateMediaFeature.ts";
+export { evaluateMediaInParens } from "./evaluateMediaInParens.ts";
+export { evaluateMediaQuery } from "./evaluateMediaQuery.ts";
+export { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
 export * from "./valueHelpers.ts";
 
 /* CLI Entrypoint */
 if (import.meta.main === true) {
-  const { solveMediaQueryList } = await import("./solveMediaQueryList.ts");
+  const { evaluateMediaQueryList } = await import("./evaluateMediaQueryList.ts");
 
   const hasCol = !process.env.NO_COLOR;
 
@@ -42,11 +42,11 @@ if (import.meta.main === true) {
     console.log("usage:\n\nmedia-query-evaluator <media-query>");
     process.exit(1);
   } else {
-    console.log(cliFormat("solving this media query:", "36"));
+    console.log(cliFormat("evaluating this media query:", "36"));
     console.log("");
     console.log(cliFormat("@media ", "37") + query + cliFormat(" { /* ... */ }", "37"));
     console.log("");
-    const result = solveMediaQueryList(query);
+    const result = evaluateMediaQueryList(query);
     console.log(`${cliFormat("=>", "37")} ${cliFormat(cliFormat(result, "1"), "33")}`);
     console.log("");
     if (result === "unknown") {

@@ -1,19 +1,19 @@
 import type { ParserError, QueryNode } from "media-query-parser";
 import { isParserError, parseMediaQuery } from "media-query-parser";
-import { solveMediaCondition_ } from "./solveMediaCondition.ts";
-import type { Kleene3, SolverConfig, SolverConfigInput } from "./solveMediaQueryList.ts";
-import { and, createSolverConfig, not } from "./solveMediaQueryList.ts";
+import { evaluateMediaCondition_ } from "./evaluateMediaCondition.ts";
+import type { EvaluatorConfig, EvaluatorConfigInput, Kleene3 } from "./evaluateMediaQueryList.ts";
+import { and, createEvaluatorConfig, not } from "./evaluateMediaQueryList.ts";
 
-export const solveMediaQuery = (
+export const evaluateMediaQuery = (
   mediaQuery: string | QueryNode | ParserError,
-  configInput?: SolverConfigInput,
+  configInput?: EvaluatorConfigInput,
 ): Kleene3 => {
   const mq = typeof mediaQuery === "string" ? parseMediaQuery(mediaQuery) : mediaQuery;
 
-  return isParserError(mq) ? "false" : solveMediaQuery_(mq, createSolverConfig(configInput));
+  return isParserError(mq) ? "false" : evaluateMediaQuery_(mq, createEvaluatorConfig(configInput));
 };
 
-export const solveMediaQuery_ = (mediaQuery: QueryNode, config: SolverConfig): Kleene3 => {
+export const evaluateMediaQuery_ = (mediaQuery: QueryNode, config: EvaluatorConfig): Kleene3 => {
   if (config.isLegacyBrowser === "true" && mediaQuery.prefix === "only") {
     return "false";
   }
@@ -27,7 +27,7 @@ export const solveMediaQuery_ = (mediaQuery: QueryNode, config: SolverConfig): K
   const conditionMatch =
     mediaQuery.condition === undefined
       ? "true"
-      : solveMediaCondition_(mediaQuery.condition, config);
+      : evaluateMediaCondition_(mediaQuery.condition, config);
 
   const typeAndConditionMatch = and(typeMatch, conditionMatch);
 
