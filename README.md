@@ -2,15 +2,42 @@
 
 # media-query-evaluator
 
-![npm: v0.1.0](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 987B](docs/badges/badge.size.svg) ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 100%](docs/badges/badge.coverage.svg)
+![npm: v0.1.4](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 9.5kB](docs/badges/badge.size.svg)
+![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 79%](docs/badges/badge.coverage.svg)
 
-`media-query-evaluator` ...
+- **Solve CSS media queries** - detect if they always match, never match, or are unknown
+- **Detect useless media queries** - find ones that can safely be removed
+- **TypeScript friendly**
+- **Zero-config** - works out of the box with sensible defaults for all standard media features
 
-<!-- e.g. quick intro, v brief motivation -->
+## Why?
+
+Media queries in CSS can be statically analyzed to determine if they will always match, never
+match, or depend on the environment. This is useful for:
+
+- **Dead code elimination** - remove media queries that never match
+- **Simplification** - replace always-true queries with `@media all`
+- **Analysis** - understand the behavior of media queries at build time
 
 ## Example
 
-<!-- Manually add example code block here! -->
+```ts
+import { solveMediaQueryList } from "media-query-evaluator";
+
+solveMediaQueryList(`not all`);
+// => "false"
+solveMediaQueryList(`all`);
+// => "true"
+solveMediaQueryList(`(width > 100px)`);
+// => "unknown"
+solveMediaQueryList(`(width > 100px)`, {
+  // this function can be modified to provide custom functionality
+  solveUnknownFeature: (featureNode) => "true",
+});
+// => "true"
+```
+
+Can also be imported via `require("media-query-evaluator")`.
 
 ## Install
 
@@ -18,11 +45,29 @@
 npm add media-query-evaluator
 ```
 
+## CLI
+
+```sh
+npx media-query-evaluator "(width > 100px)"
+```
+
+## [**API Docs**](https://tmgldn.github.io/media-query-evaluator/api/)
+
+## Node versions
+
+Minimum version support: `node ^20.11.0 || >=21.2.0` (for the lib-easy toolchain and
+`node --test` on TypeScript sources).
+
 ## Contributing
 
 - PRs welcome and accepted
 - Issues also very welcome
 - Treat others with common courtesy and respect 🤝
+
+Dev environment (for contributing):
+
+- node >= 20.11.0
+- npm install, then `npm run test`, `npm run lint` and `npm run build`
 
 ## Licence
 
