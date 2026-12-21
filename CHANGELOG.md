@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0.0-beta.0
+
+### Major changes (breaking)
+
+- feat!: isScreen -> isPrint, remove isLegacyBrowser
+- feat!: rename from solve to evaluate everywhere
+
+### Fixes and internal changes
+
+- chore: prepare for beta release
+- test: improve test coverage
+- docs: fix typos
+
 ## v0.1.5
 
 ### Fixes and internal changes

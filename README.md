@@ -2,8 +2,8 @@
 
 # media-query-evaluator
 
-![npm: v0.1.5](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![dependencies: 0](docs/badges/badge.dependencies.svg) ![size: 10.2kB](docs/badges/badge.size.svg)
-![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 79%](docs/badges/badge.coverage.svg)
+![npm: v1.0.0-beta.0](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![size: 13.3kB](docs/badges/badge.size.svg)
+![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 100%](docs/badges/badge.coverage.svg)
 
 - **Evaluate CSS media queries** - detect if they always match, never match, or are unknown
 - **Detect useless media queries** - find ones that can safely be removed
@@ -12,12 +12,12 @@
 
 ## Why?
 
-Media queries in CSS can be statically analyzed to determine if they will always match, never
+Media queries in CSS can be statically analysed to determine if they will always match, never
 match, or depend on the environment. This is useful for:
 
 - **Dead code elimination** - remove media queries that never match
 - **Simplification** - replace always-true queries with `@media all`
-- **Analysis** - understand the behavior of media queries at build time
+- **Analysis** - understand the behaviour of media queries at build time
 
 ## Example
 
