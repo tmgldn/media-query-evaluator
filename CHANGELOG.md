@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.0-beta.1
+
+### Major changes (breaking)
+
+- feat!: require node ^22.18 || >=24.2, fix require() of ESM build
+
 ## v1.0.0-beta.0
 
 ### Major changes (breaking)
