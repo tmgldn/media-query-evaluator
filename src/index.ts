@@ -19,6 +19,8 @@
  * Internal reminder: every exported _module_ plus exports within should have a JSDoc comment.
  */
 
+import { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
+
 export { evaluateMediaCondition } from "./evaluateMediaCondition.ts";
 export { evaluateMediaFeature } from "./evaluateMediaFeature.ts";
 export { evaluateMediaInParens } from "./evaluateMediaInParens.ts";
@@ -40,8 +42,6 @@ export * from "./valueHelpers.ts";
 
 /* CLI Entrypoint */
 if (import.meta.main === true) {
-  const { evaluateMediaQueryList } = await import("./evaluateMediaQueryList.ts");
-
   const hasCol = !process.env.NO_COLOR;
 
   const cliFormat = (str: string, modifier: string): string => {

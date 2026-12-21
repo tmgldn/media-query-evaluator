@@ -53,8 +53,8 @@ npx media-query-evaluator "(width > 100px)"
 
 ## Node versions
 
-Minimum version support: `node ^20.11.0 || >=21.2.0` (for the lib-easy toolchain and
-`node --test` on TypeScript sources).
+Minimum version support: `node ^22.18.0 || >=24.2.0` (for `import.meta.main` in the CLI
+and unflagged `require(esm)`; node 20/21/23 are EOL).
 
 ## Contributing
 
