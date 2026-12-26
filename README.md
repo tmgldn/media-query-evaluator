@@ -2,7 +2,7 @@
 
 # media-query-evaluator
 
-![npm: v1.0.0-beta.1](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![size: 24.2kB](docs/badges/badge.size.svg)
+![npm: v1.0.0-beta.2](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![size: 24.4kB](docs/badges/badge.size.svg)
 ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 100%](docs/badges/badge.coverage.svg)
 
 - **Evaluate CSS media queries** - detect if they always match, never match, or are unknown
