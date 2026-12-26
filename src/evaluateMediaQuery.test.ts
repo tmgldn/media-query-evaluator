@@ -36,23 +36,23 @@ test("media query parse errors", () => {
 
 test("media query string input", () => {
   strictEqual(evaluateMediaQuery("screen"), "unknown");
-  strictEqual(evaluateMediaQuery("print", { mediaType: "print" }), "true");
+  strictEqual(evaluateMediaQuery("print", { env: { type: "print" } }), "true");
 });
 
 test("media query print environment", () => {
-  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "print" }), "true");
-  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "screen" }), "false");
-  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "unknown" }), "unknown");
-  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "print" }), "false");
-  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "screen" }), "true");
-  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "unknown" }), "unknown");
+  strictEqual(evaluateMediaQuery(r`print`, { env: { type: "print" } }), "true");
+  strictEqual(evaluateMediaQuery(r`print`, { env: { type: "screen" } }), "false");
+  strictEqual(evaluateMediaQuery(r`print`, { env: { type: "unknown" } }), "unknown");
+  strictEqual(evaluateMediaQuery(r`screen`, { env: { type: "print" } }), "false");
+  strictEqual(evaluateMediaQuery(r`screen`, { env: { type: "screen" } }), "true");
+  strictEqual(evaluateMediaQuery(r`screen`, { env: { type: "unknown" } }), "unknown");
 });
 
 test("media query only prefix is a no-op", () => {
   strictEqual(evaluateMediaQuery(r`only screen`), "unknown");
   strictEqual(evaluateMediaQuery(r`only print`), "unknown");
-  strictEqual(evaluateMediaQuery(r`only screen`, { mediaType: "print" }), "false");
-  strictEqual(evaluateMediaQuery(r`only print`, { mediaType: "print" }), "true");
+  strictEqual(evaluateMediaQuery(r`only screen`, { env: { type: "print" } }), "false");
+  strictEqual(evaluateMediaQuery(r`only print`, { env: { type: "print" } }), "true");
 });
 
 test("media query revision gate", () => {
@@ -73,9 +73,9 @@ test("media query revision gate", () => {
   strictEqual(evaluateMediaQuery("(width > 100px)", { revision: "mq4@2014-06-05" }), "unknown");
 });
 
-test("media query mediaType validation", () => {
+test("media query env.type validation", () => {
   throws(
-    () => evaluateMediaQuery(r`screen`, { mediaType: "yes" as "screen" }),
-    /mediaType option must be "screen", "print", or "unknown"/,
+    () => evaluateMediaQuery(r`screen`, { env: { type: "yes" as "screen" } }),
+    /env\.type option must be "screen", "print", or "unknown"/,
   );
 });

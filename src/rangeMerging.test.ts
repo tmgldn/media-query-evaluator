@@ -25,7 +25,7 @@
  * - Units must be comparable: absolute length units convert (1in = 96px);
  *   relative units (em) are incomparable with px and must fall back to
  *   "unknown" rather than over-claiming.
- * - envValues stays definitive: a held value decides each leaf, and the
+ * - env.features stays definitive: a held value decides each leaf, and the
  *   environment result wins over interval-derived "unknown".
  * - Mixed-feature trees, incomparable units and unknown features must NOT
  *   over-claim: they fall back to kleene3 / closed-world behavior.
@@ -37,32 +37,17 @@
  *   2026-12-26). ⚠ the standalone-leaf assertions encode a behavior change:
  *   `(aspect-ratio: 0/1)` currently evaluates "unknown" via the resolver;
  *   these tests require "false".
- * - A user-provided customEvaluateFeature DISABLES merging entirely
- *   (unknown world: bounds/types of callback-defined features are unknown);
- *   standard per-leaf evaluation + kleene3 combination continues (owner
- *   decision, 2026-12-26). Encoded as a global rule; a per-feature variant
- *   (known features still merge) is a possible refinement.
  *
  * Remaining open edges (not encoded): boolean-context semantics for
- * discrete features (e.g. `(hover)`), and whether the callback rule should
- * be per-feature instead of global.
+ * discrete features (e.g. `(hover)`).
  */
 
 import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
-import type { ValueNode } from "media-query-parser";
 import { evaluateMediaCondition } from "./evaluateMediaCondition.ts";
 import { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
 
-const px = (value: number): ValueNode => ({
-  _t: "dimension",
-  value,
-  unit: "px",
-  start: 0,
-  end: 0,
-});
-
-const envWidth = (value: number) => ({ envValues: { width: [px(value)] } });
+const envWidth = (value: number) => ({ env: { features: { width: `${value}px` } } });
 
 test("range merging: or-coverage of the feature domain", () => {
   // complementary ranges partition the domain → always true
@@ -188,29 +173,6 @@ test("range merging: degenerate ratios never match", () => {
   strictEqual(evaluateMediaQueryList("(aspect-ratio: 0/0)"), "false");
   // the non-degenerate domain is (0, ∞) exclusive: these two ranges cover it
   strictEqual(evaluateMediaQueryList("(aspect-ratio > 0/1) and (aspect-ratio < 1/0)"), "true");
-});
-
-test("range merging: custom callback disables merging", () => {
-  // owner decision: with a user-provided customEvaluateFeature the world is
-  // opaque (unknown bounds/types) → standard per-leaf evaluation + kleene3.
-  // These pass today and must keep passing after the ranges phase lands.
-  const cb = (value: "true" | "false" | "unknown") => ({
-    customEvaluateFeature: () => value,
-  });
-  strictEqual(
-    evaluateMediaQueryList("(width > 100px) or (width <= 100px)", cb("unknown")),
-    "unknown",
-  );
-  strictEqual(
-    evaluateMediaQueryList("(width > 100px) and (width <= 100px)", cb("unknown")),
-    "unknown",
-  );
-  strictEqual(evaluateMediaQueryList("(width > 100px) or (width <= 100px)", cb("true")), "true");
-  strictEqual(evaluateMediaQueryList("(width > 100px) or (width <= 100px)", cb("false")), "false");
-  strictEqual(
-    evaluateMediaQueryList("(orientation: portrait) or (orientation: landscape)", cb("unknown")),
-    "unknown",
-  );
 });
 
 test("range merging: soundness guards (must not over-claim)", () => {

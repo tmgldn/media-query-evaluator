@@ -8,11 +8,9 @@
  * whole domain, "false" iff it is empty, otherwise "unknown".
  *
  * Merging is skipped (returns undefined → standard kleene3 dispatch) when:
- * - config.rangeMerging is false (a user-provided customEvaluateFeature makes
- *   the world opaque: bounds/types of callback-defined features are unknown);
  * - the tree has fewer than 2 leaves (single leaves keep the ladder);
  * - leaves constrain different features, or an unknown feature;
- * - the feature is held in envValues (environment stays definitive);
+ * - the feature is held in env.features (environment stays definitive);
  * - a leaf is incomparable (relative units, mixed discrete domains) or the
  *   tree contains general-enclosed content — all fall back soundly.
  *
@@ -616,7 +614,6 @@ export const tryMergeCondition = (
   condition: ConditionNode,
   config: EvaluatorConfig,
 ): Kleene3 | undefined => {
-  if (!config.rangeMerging) return undefined;
   const normalized = normalizeCondition(condition);
   const leaves: FeatureNode[] = [];
   if (!collectLeaves(normalized, leaves)) return undefined;

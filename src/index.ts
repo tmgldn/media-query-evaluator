@@ -14,11 +14,6 @@
  * // => "true"
  * evaluateMediaQuery(`(width > 100px)`);
  * // => "unknown" (depends on the environment)
- * evaluateMediaQuery(`(width > 100px)`, {
- *   // provide custom feature evaluation (e.g. for custom or unknown features)
- *   customEvaluateFeature: () => "true",
- * });
- * // => "true"
  * evaluateMediaQuery(`'unclosed string`);
  * // => "syntax-error" (the input could not be parsed)
  * ```
@@ -48,15 +43,6 @@ export type {
   Kleene3,
   KnownFeature,
   ResolvedFeature,
-  ValueContinuousRange,
 } from "./evaluateMediaQueryList.ts";
-export {
-  and,
-  createEvaluatorConfig,
-  createEvaluatorConfigFromDefinitions,
-  evaluateMediaQueryList,
-  evaluateMediaQueryList_,
-  not,
-  or,
-} from "./evaluateMediaQueryList.ts";
+export { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
 export * from "./valueHelpers.ts";

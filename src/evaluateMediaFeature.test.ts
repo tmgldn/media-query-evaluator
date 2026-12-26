@@ -1,6 +1,6 @@
-import { strictEqual, throws } from "node:assert/strict";
+import { strictEqual } from "node:assert/strict";
 import { test } from "node:test";
-import type { ParserError, ValueNode } from "media-query-parser";
+import type { ParserError } from "media-query-parser";
 import { isParserError, parseMediaFeature } from "media-query-parser";
 import { evaluateMediaFeature, evaluateMediaFeature_ } from "./evaluateMediaFeature.ts";
 import type { EvaluateOptions, FeatureKnowledge } from "./evaluateMediaQueryList.ts";
@@ -16,29 +16,6 @@ const r = ([s = ""]: TemplateStringsArray) => {
 };
 
 const errorNode = (): ParserError => ({ _errid: "INVALID_QUERY", start: 0, end: 0 });
-
-const dim = (value: number, unit: string): ValueNode => ({
-  _t: "dimension",
-  value,
-  unit,
-  start: 0,
-  end: 0,
-});
-const num = (value: number): ValueNode => ({
-  _t: "number",
-  value,
-  flag: "integer",
-  start: 0,
-  end: 0,
-});
-const ident = (value: string): ValueNode => ({ _t: "ident", value, start: 0, end: 0 });
-const ratio = (left: number, right: number): ValueNode => ({
-  _t: "ratio",
-  left,
-  right,
-  start: 0,
-  end: 0,
-});
 
 /** Config with custom definitions, for static-constraint branch coverage. */
 const configWith = (definitions: Record<string, FeatureKnowledge>, options?: EvaluateOptions) =>
@@ -95,7 +72,6 @@ test("discrete feature in value context", () => {
   // out-of-knowledge values → resolver → closed-world "false"
   strictEqual(evaluateMediaFeature(r`(grid: 2)`), "false");
   strictEqual(evaluateMediaFeature(r`(grid: 1.5)`), "false");
-  strictEqual(evaluateMediaFeature(r`(grid: 1)`, { customEvaluateFeature: () => "true" }), "true");
 });
 
 test("integer feature in value context", () => {
@@ -127,10 +103,6 @@ test("resolution feature in value context", () => {
   strictEqual(evaluateMediaFeature(r`(resolution: 5px)`), "false");
   // extraValues idents are within knowledge → resolver (value-ignorance)
   strictEqual(evaluateMediaFeature(r`(resolution: infinite)`), "unknown");
-  strictEqual(
-    evaluateMediaFeature(r`(resolution: infinite)`, { customEvaluateFeature: () => "true" }),
-    "true",
-  );
 });
 
 test("discrete feature in range context", () => {
@@ -253,228 +225,153 @@ test("static constraints: ratio (canDenominatorBeZero false)", () => {
   strictEqual(evaluateMediaFeature_(r`(my-ratio-b < 1/0)`, config), "true");
 });
 
-test("envValues at feature level", () => {
-  const config = (envValues: NonNullable<EvaluateOptions["envValues"]>) =>
-    createEvaluatorConfig({ envValues });
+test("env.features at feature level", () => {
+  const config = (features: Record<string, string>) => createEvaluatorConfig({ env: { features } });
 
   // discrete membership
   strictEqual(
-    evaluateMediaFeature_(r`(orientation: portrait)`, config({ orientation: [ident("portrait")] })),
+    evaluateMediaFeature_(r`(orientation: portrait)`, config({ orientation: "portrait" })),
     "true",
   );
   strictEqual(
-    evaluateMediaFeature_(
-      r`(orientation: portrait)`,
-      config({ orientation: [ident("landscape")] }),
-    ),
+    evaluateMediaFeature_(r`(orientation: portrait)`, config({ orientation: "landscape" })),
     "false",
   );
   // range equality and comparison
-  strictEqual(
-    evaluateMediaFeature_(r`(width: 1024px)`, config({ width: [dim(1024, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width > 100px)`, config({ width: [dim(50, "px")] })),
-    "false",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width: 1024px)`, config({ width: "1024px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width > 100px)`, config({ width: "50px" })), "false");
   // boolean context
-  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: [num(0)] })), "false");
-  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: [num(8)] })), "true");
+  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: "0" })), "false");
+  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: "8" })), "true");
   // inconclusive held values fall through to the resolver
-  strictEqual(
-    evaluateMediaFeature_(r`(width > 100px)`, config({ width: [dim(50, "em")] })),
-    "unknown",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width > 100px)`, config({ width: "50em" })), "unknown");
   // held dimension for a discrete feature is inconclusive → resolver
-  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: [dim(1, "px")] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: "1px" })), "unknown");
   // ident query value for a range feature → resolver (extraValues classification)
   strictEqual(
-    evaluateMediaFeature_(r`(resolution: infinite)`, config({ resolution: [dim(2, "x")] })),
+    evaluateMediaFeature_(r`(resolution: infinite)`, config({ resolution: "2x" })),
     "unknown",
   );
   // ratio + resolution held comparisons (compareNumeric valueType branches)
   strictEqual(
-    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": [ratio(2, 1)] })),
+    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": "2/1" })),
     "true",
   );
   strictEqual(
-    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": [ratio(1, 2)] })),
+    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": "1/2" })),
     "false",
   );
-  strictEqual(
-    evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: [dim(2, "x")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: [dim(0.5, "x")] })),
-    "false",
-  );
+  strictEqual(evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: "2x" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: "0.5x" })), "false");
   // boolean context over resolution + inconclusive relative length
-  strictEqual(
-    evaluateMediaFeature_(r`(resolution)`, config({ resolution: [dim(2, "x")] })),
-    "true",
-  );
-  strictEqual(evaluateMediaFeature_(r`(width)`, config({ width: [dim(50, "em")] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(resolution)`, config({ resolution: "2x" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width)`, config({ width: "50em" })), "unknown");
   // range-context ops <, <=, = (satisfies branches)
-  strictEqual(
-    evaluateMediaFeature_(r`(width < 200px)`, config({ width: [dim(100, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width <= 100px)`, config({ width: [dim(100, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width = 100px)`, config({ width: [dim(100, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width = 100px)`, config({ width: [dim(50, "px")] })),
-    "false",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width < 200px)`, config({ width: "100px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width <= 100px)`, config({ width: "100px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width = 100px)`, config({ width: "100px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width = 100px)`, config({ width: "50px" })), "false");
   // double-range over a discrete feature with env → ops!==1 fallthrough → resolver
-  strictEqual(evaluateMediaFeature_(r`(0 < grid < 1)`, config({ grid: [num(0)] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(0 < grid < 1)`, config({ grid: "0" })), "unknown");
   // ">=" op (satisfies gt/eq/false paths)
-  strictEqual(
-    evaluateMediaFeature_(r`(width >= 100px)`, config({ width: [dim(100, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width >= 100px)`, config({ width: [dim(200, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width >= 100px)`, config({ width: [dim(50, "px")] })),
-    "false",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width >= 100px)`, config({ width: "100px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width >= 100px)`, config({ width: "200px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width >= 100px)`, config({ width: "50px" })), "false");
   // truthiness: no-preference defined-false vs undefined, and reduce truthy
   strictEqual(
     evaluateMediaFeature_(
       r`(prefers-reduced-motion)`,
-      config({ "prefers-reduced-motion": [ident("no-preference")] }),
+      config({ "prefers-reduced-motion": "no-preference" }),
     ),
     "false",
   );
   strictEqual(
     evaluateMediaFeature_(
       r`(prefers-reduced-motion)`,
-      config({ "prefers-reduced-motion": [ident("reduce")] }),
+      config({ "prefers-reduced-motion": "reduce" }),
     ),
     "true",
   );
   strictEqual(
-    evaluateMediaFeature_(r`(orientation)`, config({ orientation: [ident("no-preference")] })),
+    evaluateMediaFeature_(r`(orientation)`, config({ orientation: "no-preference" })),
     "true",
   );
   // heldPlain number target
-  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: [num(1)] })), "true");
-  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: [num(0)] })), "false");
+  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: "1" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: "0" })), "false");
   // incomparable ratio (0/0 held) → inconclusive → resolver
   strictEqual(
-    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": [ratio(0, 0)] })),
+    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": "0/0" })),
     "unknown",
   );
   // discrete boolean-context truthiness: numeric held values + inconclusive held dimension
-  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: [num(1)] })), "true");
-  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: [num(0)] })), "false");
-  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: [dim(1, "px")] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: "1" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: "0" })), "false");
+  strictEqual(evaluateMediaFeature_(r`(grid)`, config({ grid: "1px" })), "unknown");
   // discrete range-context comparison with a non-numeric held value → inconclusive
-  strictEqual(evaluateMediaFeature_(r`(grid > 0)`, config({ grid: [dim(1, "px")] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(grid > 0)`, config({ grid: "1px" })), "unknown");
   // compareNumeric type-mismatch branches (inconclusive → resolver)
-  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: [dim(8, "px")] })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: "8px" })), "unknown");
+  strictEqual(evaluateMediaFeature_(r`(width > 100px)`, config({ width: "x" })), "unknown");
   strictEqual(
-    evaluateMediaFeature_(r`(width > 100px)`, config({ width: [ident("x")] })),
+    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": "x" })),
     "unknown",
   );
-  strictEqual(
-    evaluateMediaFeature_(r`(aspect-ratio > 1)`, config({ "aspect-ratio": [ident("x")] })),
-    "unknown",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: [num(2)] })),
-    "unknown",
-  );
+  strictEqual(evaluateMediaFeature_(r`(resolution > 1x)`, config({ resolution: "2" })), "unknown");
   // integer heldPlain eq/lt/gt
-  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: [num(5)] })), "true");
-  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: [num(3)] })), "false");
-  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: [num(8)] })), "false");
+  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: "5" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: "3" })), "false");
+  strictEqual(evaluateMediaFeature_(r`(color: 5)`, config({ color: "8" })), "false");
   // "<" false path; "<=" lt-true and false paths
-  strictEqual(
-    evaluateMediaFeature_(r`(width < 200px)`, config({ width: [dim(300, "px")] })),
-    "false",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width <= 100px)`, config({ width: [dim(50, "px")] })),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(width <= 100px)`, config({ width: [dim(200, "px")] })),
-    "false",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width < 200px)`, config({ width: "300px" })), "false");
+  strictEqual(evaluateMediaFeature_(r`(width <= 100px)`, config({ width: "50px" })), "true");
+  strictEqual(evaluateMediaFeature_(r`(width <= 100px)`, config({ width: "200px" })), "false");
   // heldPlain discrete: non-integer number query value → resolver (extension → "false")
-  strictEqual(evaluateMediaFeature_(r`(grid: 1.5)`, config({ grid: [num(1)] })), "false");
+  strictEqual(evaluateMediaFeature_(r`(grid: 1.5)`, config({ grid: "1" })), "false");
   // heldPlain range: inconclusive comparison → resolver
-  strictEqual(
-    evaluateMediaFeature_(r`(width: 100px)`, config({ width: [dim(50, "em")] })),
-    "unknown",
-  );
+  strictEqual(evaluateMediaFeature_(r`(width: 100px)`, config({ width: "50em" })), "unknown");
   // truthiness range lt branch
-  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: [num(-1)] })), "true");
+  strictEqual(evaluateMediaFeature_(r`(color)`, config({ color: "-1" })), "true");
   // canBeFalsy discrete 0-in-values branch (no env)
   strictEqual(evaluateMediaFeature(r`(grid)`), "unknown");
   // heldPlain compound-condition short-circuits (mismatched held/target types)
-  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: [ident("x")] })), "false");
+  strictEqual(evaluateMediaFeature_(r`(grid: 1)`, config({ grid: "x" })), "false");
   strictEqual(
-    evaluateMediaFeature_(r`(orientation: portrait)`, config({ orientation: [num(1)] })),
+    evaluateMediaFeature_(r`(orientation: portrait)`, config({ orientation: "1" })),
     "false",
   );
   // heldPlain incomparable ratio (0/0 held) → inconclusive → resolver
   strictEqual(
-    evaluateMediaFeature_(r`(aspect-ratio: 2/1)`, config({ "aspect-ratio": [ratio(0, 0)] })),
+    evaluateMediaFeature_(r`(aspect-ratio: 2/1)`, config({ "aspect-ratio": "0/0" })),
     "unknown",
   );
   // discrete compareNumeric lt branch (held < query)
-  strictEqual(evaluateMediaFeature_(r`(grid > 1)`, config({ grid: [num(0)] })), "false");
+  strictEqual(evaluateMediaFeature_(r`(grid > 1)`, config({ grid: "0" })), "false");
   // canBeFalsy false-constraint branches (custom definitions, boolean context)
   strictEqual(evaluateMediaFeature_(r`(my-ratio-a)`, configWith(myRatioA)), "true");
   strictEqual(evaluateMediaFeature_(r`(my-int)`, configWith(myInt)), "true");
   // ordered discrete features: up-set held matching (multi-match ascending chains)
   strictEqual(
-    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("rec2020")] })),
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": "rec2020" })),
     "true",
   );
   strictEqual(
-    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("srgb")] })),
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": "srgb" })),
     "false",
-  );
-  strictEqual(
-    evaluateMediaFeature_(
-      r`(color-gamut: p3)`,
-      config({ "color-gamut": [ident("srgb"), ident("rec2020")] }),
-    ),
-    "true",
   );
   // held values outside the chain don't match (closed world, as in the nominal path)
   strictEqual(
-    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("xyz")] })),
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": "xyz" })),
     "false",
   );
   // number held values don't match ident queries; other node types are inconclusive
+  strictEqual(evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": "5" })), "false");
   strictEqual(
-    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [num(5)] })),
-    "false",
-  );
-  strictEqual(
-    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [dim(1, "px")] })),
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": "1px" })),
     "unknown",
   );
   // boolean context: no held values (matches nothing) → false; a held value → true
-  strictEqual(evaluateMediaFeature_(r`(color-gamut)`, config({ "color-gamut": [] })), "false");
-  strictEqual(
-    evaluateMediaFeature_(r`(color-gamut)`, config({ "color-gamut": [ident("p3")] })),
-    "true",
-  );
+  strictEqual(evaluateMediaFeature_(r`(color-gamut)`, config({ "color-gamut": "p3" })), "true");
   // number-valued ordered chains (custom definitions)
   const myChain: Record<string, FeatureKnowledge> = {
     "my-chain": { type: "discrete", values: [0, 1, 2], ordered: true },
@@ -482,25 +379,16 @@ test("envValues at feature level", () => {
   strictEqual(
     evaluateMediaFeature_(
       r`(my-chain: 1)`,
-      configWith(myChain, { envValues: { "my-chain": [num(2)] } }),
+      configWith(myChain, { env: { features: { "my-chain": "2" } } }),
     ),
     "true",
   );
   strictEqual(
     evaluateMediaFeature_(
       r`(my-chain: 2)`,
-      configWith(myChain, { envValues: { "my-chain": [num(0)] } }),
+      configWith(myChain, { env: { features: { "my-chain": "0" } } }),
     ),
     "false",
-  );
-  // ValueContinuousRange placeholder throws
-  throws(
-    () =>
-      evaluateMediaFeature_(
-        r`(width > 100px)`,
-        config({ width: [{ min: dim(0, "px"), max: dim(200, "px") }] }),
-      ),
-    /ValueContinuousRange env values are not yet supported/,
   );
 });
 

@@ -1,6 +1,6 @@
 import { strictEqual, throws } from "node:assert/strict";
 import { test } from "node:test";
-import type { ParserError, ValueNode } from "media-query-parser";
+import type { ParserError } from "media-query-parser";
 import { isParserError, parseMediaQueryList } from "media-query-parser";
 import type { FeatureKnowledge, Kleene3, ResolvedFeature } from "./evaluateMediaQueryList.ts";
 import {
@@ -25,23 +25,6 @@ const r = ([s = ""]: TemplateStringsArray) => {
 
 const errorNode = (): ParserError => ({ _errid: "INVALID_QUERY", start: 0, end: 0 });
 
-// env value node builders
-const dim = (value: number, unit: string): ValueNode => ({
-  _t: "dimension",
-  value,
-  unit,
-  start: 0,
-  end: 0,
-});
-const num = (value: number): ValueNode => ({
-  _t: "number",
-  value,
-  flag: "integer",
-  start: 0,
-  end: 0,
-});
-const ident = (value: string): ValueNode => ({ _t: "ident", value, start: 0, end: 0 });
-
 const rawFeature = (q: string) => {
   const list = parseMediaQueryList(q);
   if (isParserError(list)) throw new Error(`unexpected parse error in test: ${q}`);
@@ -60,19 +43,19 @@ test("simple", () => {
   strictEqual(evaluateMediaQueryList(r`not all`), "false");
   strictEqual(evaluateMediaQueryList(r`not screen`), "unknown");
   strictEqual(evaluateMediaQueryList(r`not print`), "unknown");
-  strictEqual(evaluateMediaQueryList(r`screen`, { mediaType: "screen" }), "true");
-  strictEqual(evaluateMediaQueryList(r`screen`, { mediaType: "print" }), "false");
-  strictEqual(evaluateMediaQueryList(r`screen`, { mediaType: "unknown" }), "unknown");
-  strictEqual(evaluateMediaQueryList(r`print`, { mediaType: "print" }), "true");
-  strictEqual(evaluateMediaQueryList(r`print`, { mediaType: "screen" }), "false");
-  strictEqual(evaluateMediaQueryList(r`print`, { mediaType: "unknown" }), "unknown");
+  strictEqual(evaluateMediaQueryList(r`screen`, { env: { type: "screen" } }), "true");
+  strictEqual(evaluateMediaQueryList(r`screen`, { env: { type: "print" } }), "false");
+  strictEqual(evaluateMediaQueryList(r`screen`, { env: { type: "unknown" } }), "unknown");
+  strictEqual(evaluateMediaQueryList(r`print`, { env: { type: "print" } }), "true");
+  strictEqual(evaluateMediaQueryList(r`print`, { env: { type: "screen" } }), "false");
+  strictEqual(evaluateMediaQueryList(r`print`, { env: { type: "unknown" } }), "unknown");
 });
 
 test("only prefix is a no-op", () => {
   strictEqual(evaluateMediaQueryList(r`only screen`), "unknown");
   strictEqual(evaluateMediaQueryList(r`only print`), "unknown");
-  strictEqual(evaluateMediaQueryList(r`only screen`, { mediaType: "print" }), "false");
-  strictEqual(evaluateMediaQueryList(r`only print`, { mediaType: "print" }), "true");
+  strictEqual(evaluateMediaQueryList(r`only screen`, { env: { type: "print" } }), "false");
+  strictEqual(evaluateMediaQueryList(r`only print`, { env: { type: "print" } }), "true");
 });
 
 test("mql combos", () => {
@@ -90,36 +73,6 @@ test("unknown feature (closed world default)", () => {
   strictEqual(evaluateMediaQueryList(r`(ainsley: harriott)`), "false");
   strictEqual(evaluateMediaQueryList(r`(ainsley)`), "false");
   strictEqual(evaluateMediaQueryList(r`(ainsley > 5)`), "false");
-  // customEvaluateFeature is the escape hatch for unknown/custom features
-  const seen: ResolvedFeature[] = [];
-  strictEqual(
-    evaluateMediaQueryList(r`(ainsley: harriott)`, {
-      customEvaluateFeature: (f) => {
-        seen.push(f);
-        return "true";
-      },
-    }),
-    "true",
-  );
-  strictEqual(seen.length, 1);
-  strictEqual(seen[0]?.name, "ainsley");
-  strictEqual(seen[0]?.context, "value");
-  strictEqual(seen[0]?.value, "harriott");
-});
-
-test("custom feature via customEvaluateFeature only (github issue scenario)", () => {
-  const myCustomRange = { min: 0, max: 24 };
-  const options = {
-    customEvaluateFeature: (f: ResolvedFeature): Kleene3 => {
-      if (f.name !== "my-range") return "unknown";
-      const v = typeof f.value === "number" ? f.value : NaN;
-      return v >= myCustomRange.min && v <= myCustomRange.max ? "true" : "false";
-    },
-  };
-  strictEqual(evaluateMediaQueryList(r`(my-range: 100)`, options), "false");
-  strictEqual(evaluateMediaQueryList(r`(my-range: 10)`, options), "true");
-  // closed world default without the callback
-  strictEqual(evaluateMediaQueryList(r`(my-range: 100)`), "false");
 });
 
 test("boolean features", () => {
@@ -130,13 +83,6 @@ test("boolean features", () => {
   strictEqual(evaluateMediaQueryList(r`(color-gamut)`), "unknown");
   strictEqual(evaluateMediaQueryList(r`(dynamic-range)`), "unknown");
   strictEqual(evaluateMediaQueryList(r`not (color-gamut)`), "unknown");
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio)`, {
-      customEvaluateFeature: (f) =>
-        f.name === "aspect-ratio" && f.context === "boolean" ? "true" : "false",
-    }),
-    "true",
-  );
 });
 
 test("display-mode values", () => {
@@ -170,38 +116,11 @@ test("no-preference evaluates false in boolean context", () => {
 });
 
 test("value features", () => {
-  const resolveFeature = (f: ResolvedFeature): Kleene3 => {
-    if (f.name === "aspect-ratio" && f.context === "value") {
-      const n = typeof f.value === "number" ? f.value : NaN;
-      return n === 2 ? "true" : "false";
-    }
-    return "unknown";
-  };
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2/1)`), "unknown");
   // number-node ratio values reach the resolver's ratio case (ternary true branches)
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2)`), "unknown");
   // a single 0 is the ratio 0/1: degenerate (css-values) → never matches
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 0)`), "false");
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { customEvaluateFeature: resolveFeature }),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 2)`, { customEvaluateFeature: resolveFeature }),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 4/2)`, { customEvaluateFeature: resolveFeature }),
-    "true",
-  );
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 3)`, { customEvaluateFeature: resolveFeature }),
-    "false",
-  );
-  strictEqual(
-    evaluateMediaQueryList(r`(aspect-ratio: 6/2)`, { customEvaluateFeature: resolveFeature }),
-    "false",
-  );
 });
 
 test("range features", () => {
@@ -210,6 +129,74 @@ test("range features", () => {
   strictEqual(evaluateMediaQueryList(r`(min-width: -1px)`), "true");
   strictEqual(evaluateMediaQueryList(r`(width < -1px)`), "false");
   strictEqual(evaluateMediaQueryList(r`(max-width: -1px)`), "false");
+});
+
+test("env.features raw CSS value strings", () => {
+  // strings are parsed into value nodes by media-query-parser
+  strictEqual(
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "50px" } } }),
+    "false",
+  );
+  strictEqual(
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "150px" } } }),
+    "true",
+  );
+  // idents, ratios, integers and resolutions parse too
+  strictEqual(
+    evaluateMediaQueryList(r`(orientation: portrait)`, {
+      env: { features: { orientation: "portrait" } },
+    }),
+    "true",
+  );
+  strictEqual(
+    evaluateMediaQueryList(r`(aspect-ratio: 1/1)`, {
+      env: { features: { "aspect-ratio": "1/1" } },
+    }),
+    "true",
+  );
+  strictEqual(evaluateMediaQueryList(r`(color: 5)`, { env: { features: { color: "5" } } }), "true");
+  strictEqual(
+    evaluateMediaQueryList(r`(resolution > 1x)`, { env: { features: { resolution: "2x" } } }),
+    "true",
+  );
+  // boolean context over parsed numbers
+  strictEqual(evaluateMediaQueryList(r`(color)`, { env: { features: { color: "0" } } }), "false");
+  strictEqual(evaluateMediaQueryList(r`(color)`, { env: { features: { color: "8" } } }), "true");
+  // ordered features: up-set matching works with parsed strings
+  strictEqual(
+    evaluateMediaQueryList(r`(color-gamut: p3)`, {
+      env: { features: { "color-gamut": "rec2020" } },
+    }),
+    "true",
+  );
+  // a bare string is shorthand for a single-element array
+  strictEqual(
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "150px" } } }),
+    "true",
+  );
+  strictEqual(
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "50px" } } }),
+    "false",
+  );
+  strictEqual(
+    evaluateMediaQueryList(r`(color-gamut: p3)`, {
+      env: { features: { "color-gamut": "rec2020" } },
+    }),
+    "true",
+  );
+  throws(
+    () => evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "5px) junk" } } }),
+    TypeError,
+  );
+  // unparseable strings throw a TypeError naming the feature and value
+  throws(
+    () => evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "5px) junk" } } }),
+    TypeError,
+  );
+  throws(
+    () => evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "5px) junk" } } }),
+    /env\.features\["width"\] is not a parseable CSS value/,
+  );
 });
 
 test("mq conditions (and)", () => {
@@ -278,65 +265,7 @@ test("discrete feature without values (js runtime)", () => {
   strictEqual(evaluateMediaQueryList_(r`(my-discrete: x)`, config), "false");
 });
 
-test("customEvaluateFeature receives a normalized feature", () => {
-  const seen: ResolvedFeature[] = [];
-  const capture = (f: ResolvedFeature): Kleene3 => {
-    seen.push(f);
-    return "unknown";
-  };
-  const last = (): ResolvedFeature => {
-    const f = seen[seen.length - 1];
-    if (f === undefined) throw new Error("expected a captured feature");
-    return f;
-  };
-
-  evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { customEvaluateFeature: capture });
-  strictEqual(seen.length, 1);
-  strictEqual(last().name, "aspect-ratio");
-  strictEqual(last().context, "value");
-  strictEqual(last().value, 2);
-  strictEqual(last().raw._t, "feature");
-
-  evaluateMediaQueryList(r`(color: 5)`, { customEvaluateFeature: capture });
-  strictEqual(last().value, 5);
-
-  evaluateMediaQueryList(r`(orientation: portrait)`, { customEvaluateFeature: capture });
-  strictEqual(last().value, "portrait");
-
-  evaluateMediaQueryList(r`(width: 100px)`, { customEvaluateFeature: capture });
-  strictEqual(last().value, "100px");
-
-  evaluateMediaQueryList(r`(width)`, { customEvaluateFeature: capture });
-  strictEqual(last().context, "boolean");
-  strictEqual(last().value, null);
-
-  evaluateMediaQueryList(r`(width > 100px)`, { customEvaluateFeature: capture });
-  strictEqual(last().context, "range");
-  strictEqual(last().value, "100px");
-});
-
 test("kleene3 validation", () => {
-  throws(
-    () =>
-      evaluateMediaQueryList(r`(width > 100px)`, {
-        customEvaluateFeature: () => false as unknown as Kleene3,
-      }),
-    /customEvaluateFeature\(\) return value must be "true", "false", or "unknown"/,
-  );
-  throws(
-    () =>
-      evaluateMediaQueryList(r`(width > 100px)`, {
-        customEvaluateFeature: () => undefined as unknown as Kleene3,
-      }),
-    TypeError,
-  );
-  throws(
-    () =>
-      evaluateMediaQueryList(r`(width > 100px)`, {
-        customEvaluateFeature: () => "yes" as unknown as Kleene3,
-      }),
-    TypeError,
-  );
   throws(
     () =>
       evaluateMediaQueryList(r`(aspect-ratio: -2/-1)`, {
@@ -565,80 +494,68 @@ test("resolveFeatureWithDefinitions", () => {
   strictEqual(strictRatio(ratioFeature("(my-ratio: 1/1)", "1/1")), "unknown");
 });
 
-test("envValues (environment snapshot)", () => {
+test("env.features (environment snapshot)", () => {
   // discrete membership
   strictEqual(
     evaluateMediaQueryList(r`(orientation: portrait)`, {
-      envValues: { orientation: [ident("portrait")] },
+      env: { features: { orientation: "portrait" } },
     }),
     "true",
   );
   strictEqual(
     evaluateMediaQueryList(r`(orientation: portrait)`, {
-      envValues: { orientation: [ident("landscape")] },
+      env: { features: { orientation: "landscape" } },
     }),
     "false",
   );
-  // multi-value arrays model simultaneous matches (spec multi-match)
+  // known feature absent from provided env.features → "unknown" (partial env)
   strictEqual(
-    evaluateMediaQueryList(r`(display-mode: fullscreen)`, {
-      envValues: { "display-mode": [ident("browser"), ident("fullscreen")] },
-    }),
-    "true",
+    evaluateMediaQueryList(r`(orientation: portrait)`, { env: { features: {} } }),
+    "unknown",
   );
-  // known feature absent from a provided envValues → "unknown" (partial env)
-  strictEqual(evaluateMediaQueryList(r`(orientation: portrait)`, { envValues: {} }), "unknown");
   // range comparison
   strictEqual(
-    evaluateMediaQueryList(r`(width > 100px)`, { envValues: { width: [dim(1024, "px")] } }),
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "1024px" } } }),
     "true",
   );
   strictEqual(
-    evaluateMediaQueryList(r`(width > 100px)`, { envValues: { width: [dim(50, "px")] } }),
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "50px" } } }),
     "false",
   );
   // value-context equality
   strictEqual(
-    evaluateMediaQueryList(r`(width: 1024px)`, { envValues: { width: [dim(1024, "px")] } }),
+    evaluateMediaQueryList(r`(width: 1024px)`, { env: { features: { width: "1024px" } } }),
     "true",
   );
   strictEqual(
-    evaluateMediaQueryList(r`(width: 1024px)`, { envValues: { width: [dim(500, "px")] } }),
+    evaluateMediaQueryList(r`(width: 1024px)`, { env: { features: { width: "500px" } } }),
     "false",
   );
   // boolean context
-  strictEqual(evaluateMediaQueryList(r`(color)`, { envValues: { color: [num(8)] } }), "true");
-  strictEqual(evaluateMediaQueryList(r`(color)`, { envValues: { color: [num(0)] } }), "false");
+  strictEqual(evaluateMediaQueryList(r`(color)`, { env: { features: { color: "8" } } }), "true");
+  strictEqual(evaluateMediaQueryList(r`(color)`, { env: { features: { color: "0" } } }), "false");
   strictEqual(
-    evaluateMediaQueryList(r`(pointer)`, { envValues: { pointer: [ident("none")] } }),
+    evaluateMediaQueryList(r`(pointer)`, { env: { features: { pointer: "none" } } }),
     "false",
   );
   strictEqual(
-    evaluateMediaQueryList(r`(pointer)`, { envValues: { pointer: [ident("coarse")] } }),
+    evaluateMediaQueryList(r`(pointer)`, { env: { features: { pointer: "coarse" } } }),
     "true",
   );
   // range context over a discrete feature
-  strictEqual(evaluateMediaQueryList(r`(grid > 0)`, { envValues: { grid: [num(1)] } }), "true");
-  strictEqual(evaluateMediaQueryList(r`(grid > 0)`, { envValues: { grid: [num(0)] } }), "false");
+  strictEqual(evaluateMediaQueryList(r`(grid > 0)`, { env: { features: { grid: "1" } } }), "true");
+  strictEqual(evaluateMediaQueryList(r`(grid > 0)`, { env: { features: { grid: "0" } } }), "false");
   // inconclusive comparison (relative vs absolute units) falls through to the resolver
   strictEqual(
-    evaluateMediaQueryList(r`(width > 100px)`, { envValues: { width: [dim(50, "em")] } }),
+    evaluateMediaQueryList(r`(width > 100px)`, { env: { features: { width: "50em" } } }),
     "unknown",
   );
-  // envValues only applies to features in the world's definitions
+  // env.features only applies to features in the world's definitions
   strictEqual(
-    evaluateMediaQueryList(r`(ainsley: x)`, { envValues: { ainsley: [ident("x")] } }),
+    evaluateMediaQueryList(r`(ainsley: x)`, { env: { features: { ainsley: "x" } } }),
     "false",
   );
   // resolver classification: ident outside extraValues / range feature without extraValues
   strictEqual(evaluateMediaQueryList(r`(resolution: foo)`), "false");
   strictEqual(evaluateMediaQueryList(r`(width: foo)`), "false");
-  // ValueContinuousRange placeholder throws until the ranges phase
-  throws(
-    () =>
-      evaluateMediaQueryList(r`(width > 100px)`, {
-        envValues: { width: [{ min: dim(0, "px"), max: dim(200, "px") }] },
-      }),
-    /ValueContinuousRange env values are not yet supported/,
-  );
 });

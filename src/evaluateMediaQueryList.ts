@@ -11,10 +11,11 @@ import type {
   FeatureNode,
   GeneralEnclosedNode,
   ParserError,
+  PlainFeatureNode,
   QueryListNode,
   ValueNode,
 } from "media-query-parser";
-import { isParserError, parseMediaQueryList } from "media-query-parser";
+import { isParserError, parseMediaFeature, parseMediaQueryList } from "media-query-parser";
 import {
   DEFAULT_KNOWN_FEATURES,
   getFeatureDefinitionsForRevision,
@@ -128,45 +129,30 @@ export interface ResolvedFeature {
   raw: FeatureNode;
 }
 
-/**
- * Placeholder for the ranges phase (interval arithmetic / dead detection).
- * Declared now so the envValues type makes space for ranges; passing one at
- * runtime throws until that phase lands.
- */
-export interface ValueContinuousRange {
-  min: ValueNode;
-  max: ValueNode;
-}
-
-/**
- * v2 options: world (revision-scoped definitions + callbacks) and environment
- * (mediaType + envValues) merged into one object.
- */
 export interface EvaluateOptions {
   /**
-   * The world's revision: a parser grammar key or a feature-knowledge era
-   * (see definitions.ts). String inputs are parsed under the parser key in
-   * effect at the revision's date; feature worlds resolve the same way.
+   * Resolve according to a specific revision of the spec.
    * Default "latest" (the newest supported revision).
    */
   revision?: Revision;
-  /** The device's media type. Default "unknown" (value-ignorance). */
-  mediaType?: "screen" | "print" | "unknown";
   /**
-   * Environment snapshot: concrete feature values held simultaneously
-   * (arrays model spec multi-match, e.g. display-mode). Features present
-   * resolve definitively; known features absent from a provided envValues
-   * default to "unknown" (partial environment).
+   * The environment: the device's media type plus a snapshot of concrete
+   * feature values.
    */
-  envValues?: Record<string, Array<ValueNode | ValueContinuousRange>>;
-  /**
-   * Feature resolver callback — defines unknown features or augments known
-   * ones. Must return a valid Kleene3; anything else throws. Default:
-   * resolveFeatureWithDefinitions(getFeatureDefinitionsForRevision(revision),
-   * { shouldAllowUnknownFeatures: false, shouldAllowUnknownFeatureExtensions: false }).
-   * Providing this callback also disables range merging.
-   */
-  customEvaluateFeature?: (feature: ResolvedFeature) => Kleene3;
+  env?: {
+    /** The environment's media type. Default "unknown". */
+    type?: "screen" | "print" | "unknown";
+    /**
+     * Environment snapshot: one concrete value per feature, as a raw CSS value
+     * string (e.g. `"50px"`, `"portrait"`, `"1/2"`), parsed into a value node
+     * by media-query-parser under the options' revision. Features present
+     * resolve definitively; known features absent from `features` default to
+     * "unknown" (partial environment). Unparseable strings throw a TypeError.
+     * (Single value per feature for now; multi-match arrays may return later.)
+     */
+    features?: Record<string, string>;
+  };
+
   /**
    * Override for general-enclosed nodes (reserved for future syntax and
    * extensions). Must return a valid Kleene3. Default: () => "false".
@@ -175,17 +161,12 @@ export interface EvaluateOptions {
 }
 
 export type EvaluatorConfig = {
-  customEvaluateFeature: (node: FeatureNode) => Kleene3;
+  /** The world's feature resolver (closed-world defaults; see definitions.ts). */
+  resolveFeature: (node: FeatureNode) => Kleene3;
   customEvaluateGeneralEnclosed: (node: GeneralEnclosedNode) => Kleene3;
   mediaType: "screen" | "print" | "unknown";
   definitions: Map<string, KnownFeature>;
-  envValues: Map<string, Array<ValueNode | ValueContinuousRange>>;
-  /**
-   * Ranges phase (interval arithmetic over single-feature condition trees).
-   * Disabled when the user provides customEvaluateFeature: the world is then
-   * opaque (bounds/types of callback-defined features are unknown).
-   */
-  rangeMerging: boolean;
+  envValues: Map<string, Array<ValueNode>>;
 };
 
 const toResolvedFeature = (node: FeatureNode): ResolvedFeature => {
@@ -199,6 +180,23 @@ const toResolvedFeature = (node: FeatureNode): ResolvedFeature => {
   else if (v._t === "dimension") value = `${v.value}${v.unit}`;
   else value = v.left / v.right;
   return { name: node.feature, context: node.context, value, raw: node };
+};
+
+/**
+ * Parses a raw CSS value string from env.features into a value node, via a
+ * synthetic plain feature wrapper. The wrapper guarantees value context on
+ * success, and the parser rejects trailing garbage (no value smuggling).
+ */
+const parseEnvValue = (raw: string, feature: string, options?: EvaluateOptions): ValueNode => {
+  const parsed = parseMediaFeature(`(x: ${raw})`, {
+    revision: toParserRevision(options?.revision ?? "latest"),
+  });
+  if (isParserError(parsed)) {
+    throw new TypeError(
+      `env.features["${feature}"] is not a parseable CSS value: ${JSON.stringify(raw)}`,
+    );
+  }
+  return (parsed as PlainFeatureNode).value;
 };
 
 /**
@@ -222,28 +220,27 @@ export const createEvaluatorConfigFromDefinitions = (
     }
   }
 
-  const customEvaluateFeature =
-    options?.customEvaluateFeature ??
-    resolveFeatureWithDefinitions(definitionsRecord, {
-      shouldAllowUnknownFeatures: false,
-      shouldAllowUnknownFeatureExtensions: false,
-    });
+  const defaultResolver = resolveFeatureWithDefinitions(definitionsRecord, {
+    shouldAllowUnknownFeatures: false,
+    shouldAllowUnknownFeatureExtensions: false,
+  });
   const customEvaluateGeneralEnclosed =
     options?.customEvaluateGeneralEnclosed ?? ((): Kleene3 => "false");
 
-  const mediaType = options?.mediaType ?? "unknown";
+  const mediaType = options?.env?.type ?? "unknown";
   if (mediaType !== "screen" && mediaType !== "print" && mediaType !== "unknown") {
     throw new TypeError(
-      `mediaType option must be "screen", "print", or "unknown"; received ${JSON.stringify(mediaType)}`,
+      `env.type option must be "screen", "print", or "unknown"; received ${JSON.stringify(mediaType)}`,
     );
   }
 
+  const envValues: EvaluatorConfig["envValues"] = new Map();
+  for (const [name, raw] of Object.entries(options?.env?.features ?? {})) {
+    envValues.set(name, [parseEnvValue(raw, name, options)]);
+  }
+
   return {
-    customEvaluateFeature: (node) =>
-      assertKleene3(
-        customEvaluateFeature(toResolvedFeature(node)),
-        "customEvaluateFeature() return value",
-      ),
+    resolveFeature: (node) => defaultResolver(toResolvedFeature(node)),
     customEvaluateGeneralEnclosed: (node) =>
       assertKleene3(
         customEvaluateGeneralEnclosed(node),
@@ -251,8 +248,7 @@ export const createEvaluatorConfigFromDefinitions = (
       ),
     mediaType,
     definitions,
-    envValues: new Map(Object.entries(options?.envValues ?? {})),
-    rangeMerging: options?.customEvaluateFeature === undefined,
+    envValues,
   };
 };
 

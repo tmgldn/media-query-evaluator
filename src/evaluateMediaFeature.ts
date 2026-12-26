@@ -2,9 +2,8 @@
  * evaluateMediaFeature.ts — per-feature evaluation implementing the v2 ladder:
  *   1. static analysis (world knowledge is axiomatic): impossible → "false",
  *      always → "true", out-of-knowledge values → resolver
- *   2. environment snapshot (envValues): definitive when the held values decide
- *   3. customEvaluateFeature (user callback, or the default resolver whose
- *      flags set the closed-world construct-ignorance defaults)
+ *   2. environment snapshot (env.features): definitive when the held values decide
+ *   3. the default resolver (closed-world construct-ignorance defaults)
  */
 
 import type {
@@ -23,7 +22,6 @@ import type {
   EvaluatorConfig,
   Kleene3,
   KnownFeature,
-  ValueContinuousRange,
 } from "./evaluateMediaQueryList.ts";
 import { createEvaluatorConfig, toParserRevision } from "./evaluateMediaQueryList.ts";
 import { expandDoubleRange, normalizeFeatureNode } from "./rangeMerging.ts";
@@ -89,8 +87,6 @@ const compareNumeric = (knowledge: KnownFeature, a: ValueNode, b: ValueNode): Re
   }
 };
 
-const isValueNode = (v: ValueNode | ValueContinuousRange): v is ValueNode => "_t" in v;
-
 /** Boolean-context truthiness of a single held value; undefined when undecidable. */
 const truthiness = (v: ValueNode, knowledge: KnownFeature): boolean | undefined => {
   if (knowledge.type === "discrete") {
@@ -108,7 +104,10 @@ const truthiness = (v: ValueNode, knowledge: KnownFeature): boolean | undefined 
   return undefined;
 };
 
-const heldBoolean = (values: ValueNode[], knowledge: KnownFeature): Kleene3 | undefined => {
+const heldBoolean = (
+  values: ReadonlyArray<ValueNode>,
+  knowledge: KnownFeature,
+): Kleene3 | undefined => {
   let inconclusive = false;
   for (const v of values) {
     const t = truthiness(v, knowledge);
@@ -120,7 +119,7 @@ const heldBoolean = (values: ValueNode[], knowledge: KnownFeature): Kleene3 | un
 
 const heldPlain = (
   feature: PlainFeatureNode,
-  values: ValueNode[],
+  values: ReadonlyArray<ValueNode>,
   knowledge: KnownFeature,
 ): Kleene3 | undefined => {
   const qv = feature.value;
@@ -165,7 +164,7 @@ const heldPlain = (
 
 const heldRange = (
   feature: SingleRangeFeatureNode,
-  values: ValueNode[],
+  values: ReadonlyArray<ValueNode>,
   knowledge: KnownFeature,
 ): Kleene3 | undefined => {
   let inconclusive = false;
@@ -181,22 +180,16 @@ const heldRange = (
  * Ladder step 2 — environment snapshot. Arrays model values held
  * simultaneously (spec multi-match); any held value satisfying the query
  * matches. Returns undefined when the held values cannot decide (fall through
- * to customEvaluateFeature). ValueContinuousRange throws until the ranges phase.
+ * to the resolver).
  */
 const evaluateHeldValues = (
   feature: FeatureNode,
   knowledge: KnownFeature,
-  held: ReadonlyArray<ValueNode | ValueContinuousRange>,
+  held: ReadonlyArray<ValueNode>,
 ): Kleene3 | undefined => {
-  for (const h of held) {
-    if (!isValueNode(h)) {
-      throw new Error("ValueContinuousRange env values are not yet supported (ranges phase)");
-    }
-  }
-  const values = held.filter(isValueNode);
-  if (feature.context === "boolean") return heldBoolean(values, knowledge);
-  if (feature.context === "value") return heldPlain(feature, values, knowledge);
-  if (feature.ops === 1) return heldRange(feature, values, knowledge);
+  if (feature.context === "boolean") return heldBoolean(held, knowledge);
+  if (feature.context === "value") return heldPlain(feature, held, knowledge);
+  if (feature.ops === 1) return heldRange(feature, held, knowledge);
   return undefined; // double-range nodes are split upstream before this point
 };
 
@@ -226,7 +219,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
   const knowledge = config.definitions.get(feature.feature);
   if (knowledge === undefined) {
     // construct-ignorance → the resolver classifies (closed world: "false" by default)
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (feature.context === "boolean") {
@@ -236,20 +229,20 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
       const result = evaluateHeldValues(feature, knowledge, held);
       if (result !== undefined) return result;
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (feature.context === "value") {
     if (knowledge.type === "discrete") {
       if (!isWithinDiscreteKnowledge(knowledge, feature.value)) {
-        return config.customEvaluateFeature(feature); // out-of-knowledge value → resolver
+        return config.resolveFeature(feature); // out-of-knowledge value → resolver
       }
       const held = config.envValues.get(feature.feature);
       if (held !== undefined) {
         const result = evaluateHeldValues(feature, knowledge, held);
         if (result !== undefined) return result;
       }
-      return config.customEvaluateFeature(feature);
+      return config.resolveFeature(feature);
     }
 
     // range feature in value context
@@ -259,7 +252,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
         const result = evaluateHeldValues(feature, knowledge, held);
         if (result !== undefined) return result;
       }
-      return config.customEvaluateFeature(feature);
+      return config.resolveFeature(feature);
     };
 
     if (knowledge.valueType === "integer") {
@@ -269,7 +262,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
           (feature.value.value === 0 && !knowledge.canBeZero);
         return isImpossible ? "false" : resolveHeld();
       }
-      return config.customEvaluateFeature(feature);
+      return config.resolveFeature(feature);
     }
     if (knowledge.valueType === "length") {
       if (isValueLength(feature.value)) {
@@ -279,7 +272,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
           (comparison === "eq" && !knowledge.canBeZero);
         return isImpossible ? "false" : resolveHeld();
       }
-      return config.customEvaluateFeature(feature);
+      return config.resolveFeature(feature);
     }
     if (knowledge.valueType === "ratio") {
       if (isValueRatio(feature.value)) {
@@ -290,7 +283,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
         if (l === 0 || r === 0) return "false";
         return resolveHeld();
       }
-      return config.customEvaluateFeature(feature);
+      return config.resolveFeature(feature);
     }
     if (isValueResolution(feature.value)) {
       const comparison = compareResolution(feature.value, ZERO_RESOLUTION);
@@ -299,7 +292,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
         (comparison === "eq" && !knowledge.canBeZero);
       return isImpossible ? "false" : resolveHeld();
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   // range context
@@ -309,7 +302,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
       const result = evaluateHeldValues(feature, knowledge, held);
       if (result !== undefined) return result;
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (feature.ops === 2) {
@@ -322,7 +315,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
       const result = evaluateHeldValues(feature, knowledge, held);
       if (result !== undefined) return result;
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   };
 
   if (knowledge.valueType === "ratio") {
@@ -361,7 +354,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
 
       return resolveHeld();
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (knowledge.valueType === "integer") {
@@ -398,7 +391,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
 
       return resolveHeld();
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (knowledge.valueType === "length") {
@@ -427,7 +420,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
 
       return resolveHeld();
     }
-    return config.customEvaluateFeature(feature);
+    return config.resolveFeature(feature);
   }
 
   if (isValueResolution(feature.value)) {
@@ -455,5 +448,5 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
 
     return resolveHeld();
   }
-  return config.customEvaluateFeature(feature);
+  return config.resolveFeature(feature);
 };

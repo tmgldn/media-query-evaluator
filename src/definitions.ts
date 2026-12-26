@@ -10,7 +10,7 @@
  *
  * Feature knowledge is revision-scoped: getFeatureDefinitionsForRevision(revision)
  * returns the definitions that exist in that world.
- * resolveFeatureWithDefinitions builds the default customEvaluateFeature. It
+ * resolveFeatureWithDefinitions builds the default feature resolver. It
  * classifies each call by ignorance source:
  *   - unknown feature                        → shouldAllowUnknownFeatures
  *   - known feature, value outside knowledge → shouldAllowUnknownFeatureExtensions
