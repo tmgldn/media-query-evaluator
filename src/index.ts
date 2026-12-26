@@ -4,22 +4,24 @@
  * @example
  *
  * ```ts
- * import { evaluateMediaQueryList } from "media-query-evaluator";
+ * import { evaluateMediaQuery, evaluateMediaQueryList } from "media-query-evaluator";
  *
- * evaluateMediaQueryList(`not all`);
+ * evaluateMediaQuery(`not all`);
  * // => "false"
- * evaluateMediaQueryList(`all`);
+ * evaluateMediaQuery(`all`);
  * // => "true"
- * evaluateMediaQueryList(`(width > 100px)`);
- * // => "unknown"
- * evaluateMediaQueryList(`(width > 100px)`, {
- *   // this function can be modified to provide custom functionality
+ * evaluateMediaQueryList(`all, not all`);
+ * // => "true"
+ * evaluateMediaQuery(`(width > 100px)`);
+ * // => "unknown" (depends on the environment)
+ * evaluateMediaQuery(`(width > 100px)`, {
+ *   // provide custom feature evaluation (e.g. for custom or unknown features)
  *   customEvaluateFeature: () => "true",
  * });
  * // => "true"
+ * evaluateMediaQuery(`'unclosed string`);
+ * // => "syntax-error" (the input could not be parsed)
  * ```
- *
- * Internal reminder: every exported _module_ plus exports within should have a JSDoc comment.
  */
 
 export type {

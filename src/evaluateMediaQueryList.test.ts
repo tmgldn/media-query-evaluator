@@ -126,6 +126,10 @@ test("boolean features", () => {
   strictEqual(evaluateMediaQueryList(r`(width)`), "unknown");
   strictEqual(evaluateMediaQueryList(r`(orientation)`), "true");
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio)`), "unknown");
+  // ordered discrete features can match nothing (e.g. monochrome displays)
+  strictEqual(evaluateMediaQueryList(r`(color-gamut)`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`(dynamic-range)`), "unknown");
+  strictEqual(evaluateMediaQueryList(r`not (color-gamut)`), "unknown");
   strictEqual(
     evaluateMediaQueryList(r`(aspect-ratio)`, {
       customEvaluateFeature: (f) =>

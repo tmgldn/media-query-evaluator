@@ -93,7 +93,7 @@ export const toParserRevision = (revision: Revision): ParserRevision => {
 };
 
 export const DEFAULT_KNOWN_FEATURES: Record<string, FeatureKnowledge> = {
-  "color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
+  "color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"], ordered: true },
   "display-mode": {
     type: "discrete",
     values: [
@@ -105,7 +105,7 @@ export const DEFAULT_KNOWN_FEATURES: Record<string, FeatureKnowledge> = {
       "picture-in-picture",
     ],
   },
-  "dynamic-range": { type: "discrete", values: ["standard", "high"] },
+  "dynamic-range": { type: "discrete", values: ["standard", "high"], ordered: true },
   "environment-blending": { type: "discrete", values: ["opaque", "additive", "subtractive"] },
   orientation: { type: "discrete", values: ["portrait", "landscape"] },
   "prefers-bold-text": { type: "discrete", values: ["no-preference", "bold"] },
@@ -116,8 +116,8 @@ export const DEFAULT_KNOWN_FEATURES: Record<string, FeatureKnowledge> = {
   "prefers-reduced-transparency": { type: "discrete", values: ["no-preference", "reduce"] },
   scan: { type: "discrete", values: ["interlace", "progressive"] },
   "ua-color-scheme": { type: "discrete", values: ["light", "dark"] },
-  "video-color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
-  "video-dynamic-range": { type: "discrete", values: ["standard", "high"] },
+  "video-color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"], ordered: true },
+  "video-dynamic-range": { type: "discrete", values: ["standard", "high"], ordered: true },
   "any-hover": { type: "discrete", values: ["none", "hover"] },
   "any-pointer": { type: "discrete", values: ["none", "coarse", "fine"] },
   "forced-colors": { type: "discrete", values: ["none", "active"] },

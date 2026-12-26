@@ -76,6 +76,12 @@ export type FeatureKnowledge =
   | {
       type: "discrete";
       values: Array<string | number>;
+      /**
+       * Ordered multi-match features (e.g. color-gamut, dynamic-range): values
+       * are listed ascending, a device matching a value also matches all lower
+       * values, and a device may match none at all (e.g. monochrome displays).
+       */
+      ordered?: boolean;
     }
   | {
       type: "range";
@@ -97,6 +103,8 @@ export type KnownFeature =
   | {
       type: "discrete";
       values: Set<string | number>;
+      /** See FeatureKnowledge. Set iteration order is the ascending chain. */
+      ordered?: boolean;
     }
   | {
       type: "range";
@@ -156,6 +164,7 @@ export interface EvaluateOptions {
    * ones. Must return a valid Kleene3; anything else throws. Default:
    * resolveFeatureWithDefinitions(getFeatureDefinitionsForRevision(revision),
    * { shouldAllowUnknownFeatures: false, shouldAllowUnknownFeatureExtensions: false }).
+   * Providing this callback also disables range merging.
    */
   customEvaluateFeature?: (feature: ResolvedFeature) => Kleene3;
   /**

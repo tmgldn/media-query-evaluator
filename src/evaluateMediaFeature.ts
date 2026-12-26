@@ -127,6 +127,24 @@ const heldPlain = (
   if (knowledge.type === "discrete") {
     // the caller's membership gate guarantees qv is an ident or integer number
     const target: string | number = qv._t === "ident" ? qv.value : (qv as NumberNode).value;
+    if (knowledge.ordered === true) {
+      // ordered multi-match: a held value satisfies the query at its position or
+      // above (a device matching a value also matches all lower values).
+      // The membership gate guarantees the target is in the chain (position >= 1).
+      const chain = [...knowledge.values];
+      const wanted = chain.indexOf(target) + 1;
+      let inconclusive = false;
+      for (const v of values) {
+        if (v._t === "ident" || v._t === "number") {
+          const held = chain.indexOf(v.value);
+          // held values outside the chain simply don't match (closed world)
+          if (held !== -1 && held + 1 >= wanted) return "true";
+        } else {
+          inconclusive = true;
+        }
+      }
+      return inconclusive ? undefined : "false";
+    }
     let inconclusive = false;
     for (const v of values) {
       if (v._t === "ident" && typeof target === "string" && v.value === target) return "true";
@@ -194,7 +212,8 @@ const isWithinDiscreteKnowledge = (
 
 const canBeFalsy = (knowledge: KnownFeature): boolean =>
   (knowledge.type === "discrete" &&
-    (knowledge.values.has("none") ||
+    (knowledge.ordered === true ||
+      knowledge.values.has("none") ||
       knowledge.values.has("no-preference") ||
       knowledge.values.has(0))) ||
   (knowledge.type === "range" &&

@@ -439,6 +439,60 @@ test("envValues at feature level", () => {
   // canBeFalsy false-constraint branches (custom definitions, boolean context)
   strictEqual(evaluateMediaFeature_(r`(my-ratio-a)`, configWith(myRatioA)), "true");
   strictEqual(evaluateMediaFeature_(r`(my-int)`, configWith(myInt)), "true");
+  // ordered discrete features: up-set held matching (multi-match ascending chains)
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("rec2020")] })),
+    "true",
+  );
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("srgb")] })),
+    "false",
+  );
+  strictEqual(
+    evaluateMediaFeature_(
+      r`(color-gamut: p3)`,
+      config({ "color-gamut": [ident("srgb"), ident("rec2020")] }),
+    ),
+    "true",
+  );
+  // held values outside the chain don't match (closed world, as in the nominal path)
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [ident("xyz")] })),
+    "false",
+  );
+  // number held values don't match ident queries; other node types are inconclusive
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [num(5)] })),
+    "false",
+  );
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut: p3)`, config({ "color-gamut": [dim(1, "px")] })),
+    "unknown",
+  );
+  // boolean context: no held values (matches nothing) → false; a held value → true
+  strictEqual(evaluateMediaFeature_(r`(color-gamut)`, config({ "color-gamut": [] })), "false");
+  strictEqual(
+    evaluateMediaFeature_(r`(color-gamut)`, config({ "color-gamut": [ident("p3")] })),
+    "true",
+  );
+  // number-valued ordered chains (custom definitions)
+  const myChain: Record<string, FeatureKnowledge> = {
+    "my-chain": { type: "discrete", values: [0, 1, 2], ordered: true },
+  };
+  strictEqual(
+    evaluateMediaFeature_(
+      r`(my-chain: 1)`,
+      configWith(myChain, { envValues: { "my-chain": [num(2)] } }),
+    ),
+    "true",
+  );
+  strictEqual(
+    evaluateMediaFeature_(
+      r`(my-chain: 2)`,
+      configWith(myChain, { envValues: { "my-chain": [num(0)] } }),
+    ),
+    "false",
+  );
   // ValueContinuousRange placeholder throws
   throws(
     () =>

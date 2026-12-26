@@ -40,6 +40,7 @@ import {
 } from "./valueHelpers.ts";
 
 export type RangeKnowledge = Extract<KnownFeature, { type: "range" }>;
+export type DiscreteKnowledge = Extract<KnownFeature, { type: "discrete" }>;
 
 /** A subset of the extended reals; lo/hi may be ±Infinity. */
 export interface Interval {
@@ -194,6 +195,56 @@ export const domainForKnowledge = (knowledge: KnownFeature): Domain =>
   knowledge.type === "discrete"
     ? { kind: "discrete", values: knowledge.values }
     : numericDomainForKnowledge(knowledge);
+
+// --- ordered discrete features (multi-match ascending chains) ---
+
+/**
+ * 1-based position of a value in an ordered feature's ascending chain;
+ * undefined when the value is outside the feature's knowledge.
+ * Set iteration order is insertion order, which definitions list ascending.
+ */
+export const orderedPosition = (
+  knowledge: DiscreteKnowledge,
+  value: string | number,
+): number | undefined => {
+  const index = [...knowledge.values].indexOf(value);
+  return index === -1 ? undefined : index + 1;
+};
+
+/**
+ * Domain of an ordered feature: the integral interval [0, n] where n is the
+ * value count. Position 0 is the "matches nothing" outcome (e.g. monochrome
+ * displays for color-gamut); positions 1..n are the values, ascending.
+ */
+export const orderedDomainForKnowledge = (knowledge: DiscreteKnowledge): NumericDomain => ({
+  kind: "integral",
+  interval: { lo: 0, loInc: true, hi: knowledge.values.size, hiInc: true },
+});
+
+/**
+ * Leaf sets for ordered features. A plain leaf (f: v) denotes the up-set —
+ * devices at v's position or above (a device matching a value also matches all
+ * lower values). Boolean context denotes "matched any value" (positions 1..n).
+ * Range context aborts: the spec types these features as discrete.
+ */
+export const orderedLeafSet = (
+  feature: FeatureNode,
+  knowledge: DiscreteKnowledge,
+  domain: NumericDomain,
+): Interval[] | undefined => {
+  const n = knowledge.values.size;
+  if (feature.context === "boolean") {
+    return intersectWithDomain([{ lo: 1, loInc: true, hi: n, hiInc: true }], domain);
+  }
+  if (feature.context === "value") {
+    const v = feature.value;
+    if (v._t !== "ident" && v._t !== "number") return []; // out of knowledge → ∅
+    const position = orderedPosition(knowledge, v.value);
+    if (position === undefined) return []; // out of knowledge → ∅
+    return intersectWithDomain([{ lo: position, loInc: true, hi: n, hiInc: true }], domain);
+  }
+  return undefined; // range context → abort (fall back to per-leaf evaluation)
+};
 
 // --- interval arithmetic ---
 
@@ -473,23 +524,23 @@ export const discreteLeafSet = (
 export const evalIntervalTree = (
   node: ConditionNode | InParensNode,
   domain: NumericDomain,
-  knowledge: RangeKnowledge,
+  leafSet: (feature: FeatureNode) => Interval[] | undefined,
 ): Interval[] | undefined => {
   const integral = domain.kind === "integral";
   if (node._t === "in-parens") {
     const inner = node.node;
-    if (inner._t === "condition") return evalIntervalTree(inner, domain, knowledge);
-    if (inner._t === "feature") return intervalLeafSet(inner, knowledge, domain);
+    if (inner._t === "condition") return evalIntervalTree(inner, domain, leafSet);
+    if (inner._t === "feature") return leafSet(inner);
     return undefined; // general-enclosed: collectLeaves guards this
   }
   if (node.op === "not") {
-    const child = evalIntervalTree(node.nodes[0], domain, knowledge);
+    const child = evalIntervalTree(node.nodes[0], domain, leafSet);
     if (child === undefined) return undefined;
     return complementInDomain(domain.interval, child, integral);
   }
   const childSets: Interval[][] = [];
   for (const child of node.nodes) {
-    const set = evalIntervalTree(child, domain, knowledge);
+    const set = evalIntervalTree(child, domain, leafSet);
     if (set === undefined) return undefined;
     childSets.push(set);
   }
@@ -549,6 +600,18 @@ export const evalDiscreteTree = (
  * Returns undefined when merging does not apply — the caller falls back to
  * standard per-leaf kleene3 dispatch.
  */
+/** Maps an evaluated interval set to a kleene3 result (undefined = abort). */
+const intervalResultToKleene3 = (
+  domain: NumericDomain,
+  result: Interval[] | undefined,
+): Kleene3 | undefined => {
+  if (result === undefined) return undefined;
+  const integral = domain.kind === "integral";
+  const merged = normalizeIntervals(result, integral);
+  if (merged.length === 0) return "false";
+  return coversDomain(domain.interval, merged, integral) ? "true" : "unknown";
+};
+
 export const tryMergeCondition = (
   condition: ConditionNode,
   config: EvaluatorConfig,
@@ -564,6 +627,15 @@ export const tryMergeCondition = (
   if (knowledge === undefined) return undefined;
   if (config.envValues.has(name)) return undefined;
   if (knowledge.type === "discrete") {
+    if (knowledge.ordered === true) {
+      const domain = orderedDomainForKnowledge(knowledge);
+      return intervalResultToKleene3(
+        domain,
+        evalIntervalTree(normalized, domain, (feature) =>
+          orderedLeafSet(feature, knowledge, domain),
+        ),
+      );
+    }
     const result = evalDiscreteTree(normalized, { values: knowledge.values });
     if (result === undefined) return undefined;
     if (result.size === 0) return "false";
@@ -571,10 +643,8 @@ export const tryMergeCondition = (
     return result.size === knowledge.values.size ? "true" : "unknown";
   }
   const domain = numericDomainForKnowledge(knowledge);
-  const result = evalIntervalTree(normalized, domain, knowledge);
-  if (result === undefined) return undefined;
-  const integral = domain.kind === "integral";
-  const merged = normalizeIntervals(result, integral);
-  if (merged.length === 0) return "false";
-  return coversDomain(domain.interval, merged, integral) ? "true" : "unknown";
+  return intervalResultToKleene3(
+    domain,
+    evalIntervalTree(normalized, domain, (feature) => intervalLeafSet(feature, knowledge, domain)),
+  );
 };

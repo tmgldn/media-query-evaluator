@@ -15,8 +15,14 @@ import type {
   NumericValueNode,
   ValueNode,
 } from "media-query-parser";
-import { evaluateMediaQueryList } from "./evaluateMediaQueryList.ts";
-import type { Interval, NumericDomain, RangeKnowledge } from "./rangeMerging.ts";
+import { isParserError, parseMediaQueryList } from "media-query-parser";
+import type { FeatureKnowledge } from "./evaluateMediaQueryList.ts";
+import {
+  createEvaluatorConfigFromDefinitions,
+  evaluateMediaQueryList,
+  evaluateMediaQueryList_,
+} from "./evaluateMediaQueryList.ts";
+import type { DiscreteKnowledge, Interval, NumericDomain, RangeKnowledge } from "./rangeMerging.ts";
 import {
   canonicalEndpoint,
   complementInDomain,
@@ -31,6 +37,9 @@ import {
   intervalLeafSet,
   normalizeIntervals,
   numericDomainForKnowledge,
+  orderedDomainForKnowledge,
+  orderedLeafSet,
+  orderedPosition,
   rawInterval,
   toIntegralInterval,
 } from "./rangeMerging.ts";
@@ -547,7 +556,10 @@ test("discreteLeafSet: contexts and fallbacks", () => {
 
 test("tree evaluation: abort propagation", () => {
   const domain = numericDomainForKnowledge(lengthK);
-  strictEqual(evalIntervalTree(generalEnclosed, domain, lengthK), undefined);
+  strictEqual(
+    evalIntervalTree(generalEnclosed, domain, (f) => intervalLeafSet(f, lengthK, domain)),
+    undefined,
+  );
   const notRelative: ConditionNode = {
     _t: "condition",
     op: "not",
@@ -555,7 +567,10 @@ test("tree evaluation: abort propagation", () => {
     start: 0,
     end: 0,
   };
-  strictEqual(evalIntervalTree(notRelative, domain, lengthK), undefined);
+  strictEqual(
+    evalIntervalTree(notRelative, domain, (f) => intervalLeafSet(f, lengthK, domain)),
+    undefined,
+  );
   const orAbort: ConditionNode = {
     _t: "condition",
     op: "or",
@@ -566,7 +581,10 @@ test("tree evaluation: abort propagation", () => {
     start: 0,
     end: 0,
   };
-  strictEqual(evalIntervalTree(orAbort, domain, lengthK), undefined);
+  strictEqual(
+    evalIntervalTree(orAbort, domain, (f) => intervalLeafSet(f, lengthK, domain)),
+    undefined,
+  );
 
   const gridDomain = { values: new Set<string | number>([0, 1]) };
   strictEqual(evalDiscreteTree(generalEnclosed, gridDomain), undefined);
@@ -607,4 +625,107 @@ test("ranges phase: additional integration coverage", () => {
   strictEqual(evaluateMediaQueryList("(grid) or (grid: 0)"), "unknown");
   // discrete range relations: lt and ge cover the domain
   strictEqual(evaluateMediaQueryList("(grid < 1) or (grid >= 1)"), "true");
+});
+
+// --- ordered discrete features (multi-match ascending chains) ---
+
+const evaluateWith = (
+  query: string,
+  definitions: Record<string, FeatureKnowledge>,
+): ReturnType<typeof evaluateMediaQueryList_> => {
+  const parsed = parseMediaQueryList(query);
+  if (isParserError(parsed)) throw new Error(`unexpected parse error in test: ${query}`);
+  return evaluateMediaQueryList_(parsed, createEvaluatorConfigFromDefinitions(definitions));
+};
+
+test("ordered discrete features: multi-match ascending chains", () => {
+  // a p3+ device matches both srgb and p3 → satisfiable but not guaranteed
+  strictEqual(evaluateMediaQueryList("(color-gamut: srgb) and (color-gamut: p3)"), "unknown");
+  // monochrome devices match no value → all values together don't cover the domain
+  strictEqual(
+    evaluateMediaQueryList("(color-gamut: srgb) or (color-gamut: p3) or (color-gamut: rec2020)"),
+    "unknown",
+  );
+  // boolean context denotes "matched any value"; with its complement it covers the domain
+  strictEqual(evaluateMediaQueryList("(color-gamut) or (not (color-gamut))"), "true");
+  strictEqual(evaluateMediaQueryList("(color-gamut: srgb) and (not (color-gamut))"), "false");
+  // the complement of all values is the matches-nothing outcome → satisfiable
+  strictEqual(
+    evaluateMediaQueryList(
+      "not ((color-gamut: srgb) or (color-gamut: p3) or (color-gamut: rec2020))",
+    ),
+    "unknown",
+  );
+  // dynamic-range: high devices also match standard; non-visual devices match neither
+  strictEqual(
+    evaluateMediaQueryList("(dynamic-range: high) and (dynamic-range: standard)"),
+    "unknown",
+  );
+  strictEqual(
+    evaluateMediaQueryList("(dynamic-range: standard) or (dynamic-range: high)"),
+    "unknown",
+  );
+  // video-prefixed variants share the semantics
+  strictEqual(
+    evaluateMediaQueryList("(video-color-gamut: srgb) and (video-color-gamut: p3)"),
+    "unknown",
+  );
+  strictEqual(
+    evaluateMediaQueryList("(video-dynamic-range: high) and (video-dynamic-range: standard)"),
+    "unknown",
+  );
+  // out-of-knowledge values denote the empty set
+  strictEqual(evaluateMediaQueryList("(color-gamut: xyz) or (color-gamut: srgb)"), "unknown");
+  // range context on ordered discrete features aborts merging → per-leaf fallback
+  strictEqual(evaluateMediaQueryList("(color-gamut > srgb) or (color-gamut: srgb)"), "unknown");
+  // nominal discrete features are unaffected
+  strictEqual(
+    evaluateMediaQueryList("(orientation: portrait) or (orientation: landscape)"),
+    "true",
+  );
+  // number-valued ordered chains (custom definitions)
+  const chain: Record<string, FeatureKnowledge> = {
+    "my-chain": { type: "discrete", values: [0, 1, 2], ordered: true },
+  };
+  strictEqual(evaluateWith("(my-chain: 1) or (my-chain: 2)", chain), "unknown");
+  strictEqual(evaluateWith("(my-chain: 0) or (my-chain: 1) or (my-chain: 2)", chain), "unknown");
+  strictEqual(evaluateWith("(my-chain) or (not (my-chain))", chain), "true");
+  strictEqual(evaluateWith("(my-chain: 2) and (my-chain: 0)", chain), "unknown");
+  strictEqual(evaluateWith("(my-chain: 0) and (not (my-chain))", chain), "false");
+});
+
+test("ordered features: domains, positions and leaf sets", () => {
+  const gamut: DiscreteKnowledge = {
+    type: "discrete",
+    values: new Set(["srgb", "p3", "rec2020"]),
+    ordered: true,
+  };
+  deepStrictEqual(orderedDomainForKnowledge(gamut), {
+    kind: "integral",
+    interval: { lo: 0, loInc: true, hi: 3, hiInc: true },
+  });
+  strictEqual(orderedPosition(gamut, "srgb"), 1);
+  strictEqual(orderedPosition(gamut, "rec2020"), 3);
+  strictEqual(orderedPosition(gamut, "xyz"), undefined);
+  const domain = orderedDomainForKnowledge(gamut);
+  // boolean context: positions 1..n ("matched any value")
+  deepStrictEqual(orderedLeafSet(booleanFeature("color-gamut"), gamut, domain), [
+    { lo: 1, loInc: true, hi: 3, hiInc: true },
+  ]);
+  // plain context: up-sets (devices at the value's position or above)
+  deepStrictEqual(orderedLeafSet(plainFeature("color-gamut", ident("srgb")), gamut, domain), [
+    { lo: 1, loInc: true, hi: 3, hiInc: true },
+  ]);
+  deepStrictEqual(orderedLeafSet(plainFeature("color-gamut", ident("rec2020")), gamut, domain), [
+    { lo: 3, loInc: true, hi: 3, hiInc: true },
+  ]);
+  // out-of-knowledge values and other node types denote the empty set
+  deepStrictEqual(orderedLeafSet(plainFeature("color-gamut", ident("xyz")), gamut, domain), []);
+  deepStrictEqual(orderedLeafSet(plainFeature("color-gamut", num(1)), gamut, domain), []);
+  deepStrictEqual(orderedLeafSet(plainFeature("color-gamut", dim(1, "px")), gamut, domain), []);
+  // range context aborts (the spec types these features as discrete)
+  strictEqual(
+    orderedLeafSet(rangeFeature("color-gamut", ">", ident("srgb")), gamut, domain),
+    undefined,
+  );
 });
