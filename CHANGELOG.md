@@ -4,6 +4,21 @@
 
 ### Major changes (breaking)
 
+- feat!: refine api
+
+### Feature updates
+
+- feat: support merging ranges on default features
+- feat: add support for revisions
+
+### Fixes and internal changes
+
+- fix: color-gamut and ordered props were broken
+
+## v1.0.0-beta.1
+
+### Major changes (breaking)
+
 - feat!: require node ^22.18 || >=24.2, fix require() of ESM build
 
 ## v1.0.0-beta.0

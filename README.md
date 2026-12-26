@@ -2,10 +2,11 @@
 
 # media-query-evaluator
 
-![npm: v1.0.0-beta.1](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![size: 13.4kB](docs/badges/badge.size.svg)
+![npm: v1.0.0-beta.1](docs/badges/badge.npm.svg) ![types: typescript](docs/badges/badge.types.svg) ![size: 24.2kB](docs/badges/badge.size.svg)
 ![licence: CC BY 4.0](docs/badges/badge.licence.svg) ![coverage: 100%](docs/badges/badge.coverage.svg)
 
 - **Evaluate CSS media queries** - detect if they always match, never match, or are unknown
+- **Merge feature ranges** - correlated ranges on one feature are combined statically
 - **Detect useless media queries** - find ones that can safely be removed
 - **TypeScript friendly**
 - **Zero-config** - works out of the box with sensible defaults for all standard media features
@@ -22,27 +23,38 @@ match, or depend on the environment. This is useful for:
 ## Example
 
 ```ts
-import { evaluateMediaQueryList } from "media-query-evaluator";
+import { evaluateMediaQuery, evaluateMediaQueryList } from "media-query-evaluator";
 
-evaluateMediaQueryList(`not all`);
-// => "false"
-evaluateMediaQueryList(`all`);
-// => "true"
-evaluateMediaQueryList(`(width > 100px)`);
+evaluateMediaQuery(`(width > 968px)`);
 // => "unknown" (depends on the environment)
-evaluateMediaQueryList(`(width > 100px)`, {
-  // provide custom feature evaluation (e.g. for custom or unknown features)
-  customEvaluateFeature: () => "true",
-});
+evaluateMediaQuery(`(width > 968px)`, { env: { features: { width: "1000px" } } });
 // => "true"
-evaluateMediaQueryList(`screen;`);
+
+evaluateMediaQuery(`not all`);
+// => "false"
+evaluateMediaQuery(`all`);
+// => "true"
+evaluateMediaQueryList(`all, not all`);
+// => "true" (media query lists match if any sub media query is "true")
+
+evaluateMediaQuery(`'unclosed string`);
 // => "syntax-error" (the input could not be parsed)
 ```
 
-Results are `"true" | "false" | "unknown" | "syntax-error"`. An invalid query inside an
-otherwise valid query list contributes `"false"` rather than failing the whole list.
+Possible results are `"true" | "false" | "unknown" | "syntax-error"`.
 
-Can also be imported via `require("media-query-evaluator")`.
+> Can also be imported via `require("media-query-evaluator")`.
+
+## Range and permutation merging
+
+This library can account for how different media features can cancel each other out, e.g.
+
+```ts
+evaluateMediaQuery(`(width > 1in) or (width <= 2.54cm)`); // => "true"
+evaluateMediaQuery(`not ((orientation: portrait) or (orientation: landscape))`); // => "false"
+```
+
+Where units can be directly compared, they are, else they fall back to `"unknown"`.
 
 ## Options
 
@@ -53,13 +65,11 @@ All `evaluate*` functions accept an optional options object:
   both grammar changes and feature-knowledge eras; each resolves to the grammar and
   feature world in effect at its date. Constructs that did not exist at the given
   revision produce `"syntax-error"`.
-- **`mediaType`** - `"screen" | "print" | "unknown"` (default `"unknown"`).
-- **`envValues`** - environment values known for features, as `media-query-parser` value
-  nodes, e.g. `{ width: [{ _t: "dimension", value: 50, unit: "px", start: 0, end: 0 }] }`.
-  Known features absent from the record evaluate as `"unknown"`.
-- **`customEvaluateFeature`** - callback to evaluate a feature yourself. By default a
-  closed-world resolver is used: unknown features and out-of-knowledge values evaluate
-  `"false"`, while known features with unknown environment values evaluate `"unknown"`.
+- **`env`** - the environment: `{ type, features }`. `type` is
+  `"screen" | "print" | "unknown"` (default `"unknown"`); `features` holds known
+  feature values as raw CSS value strings parsed by `media-query-parser`,
+  e.g. `{ type: "screen", features: { width: "50px" } }` (one value per
+  feature for now). Known features absent from `features` evaluate as `"unknown"`.
 - **`customEvaluateGeneralEnclosed`** - callback for general-enclosed constructs such as
   `(foo)` (default: `() => "false"`).
 
