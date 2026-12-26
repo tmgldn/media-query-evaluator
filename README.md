@@ -29,15 +29,39 @@ evaluateMediaQueryList(`not all`);
 evaluateMediaQueryList(`all`);
 // => "true"
 evaluateMediaQueryList(`(width > 100px)`);
-// => "unknown"
+// => "unknown" (depends on the environment)
 evaluateMediaQueryList(`(width > 100px)`, {
-  // this function can be modified to provide custom functionality
-  resolveFeature: () => "true",
+  // provide custom feature evaluation (e.g. for custom or unknown features)
+  customEvaluateFeature: () => "true",
 });
 // => "true"
+evaluateMediaQueryList(`screen;`);
+// => "syntax-error" (the input could not be parsed)
 ```
 
+Results are `"true" | "false" | "unknown" | "syntax-error"`. An invalid query inside an
+otherwise valid query list contributes `"false"` rather than failing the whole list.
+
 Can also be imported via `require("media-query-evaluator")`.
+
+## Options
+
+All `evaluate*` functions accept an optional options object:
+
+- **`revision`** - the media queries specification revision to parse and evaluate against:
+  `"latest"` (default) or a dated revision such as `"mq3@2012-06-19"`. Dated keys cover
+  both grammar changes and feature-knowledge eras; each resolves to the grammar and
+  feature world in effect at its date. Constructs that did not exist at the given
+  revision produce `"syntax-error"`.
+- **`mediaType`** - `"screen" | "print" | "unknown"` (default `"unknown"`).
+- **`envValues`** - environment values known for features, as `media-query-parser` value
+  nodes, e.g. `{ width: [{ _t: "dimension", value: 50, unit: "px", start: 0, end: 0 }] }`.
+  Known features absent from the record evaluate as `"unknown"`.
+- **`customEvaluateFeature`** - callback to evaluate a feature yourself. By default a
+  closed-world resolver is used: unknown features and out-of-knowledge values evaluate
+  `"false"`, while known features with unknown environment values evaluate `"unknown"`.
+- **`customEvaluateGeneralEnclosed`** - callback for general-enclosed constructs such as
+  `(foo)` (default: `() => "false"`).
 
 ## Install
 
@@ -45,18 +69,12 @@ Can also be imported via `require("media-query-evaluator")`.
 npm add media-query-evaluator
 ```
 
-## CLI
-
-```sh
-npx media-query-evaluator "(width > 100px)"
-```
-
 ## [**API Docs**](https://tmgldn.github.io/media-query-evaluator/api/)
 
 ## Node versions
 
-Minimum version support: `node ^22.18.0 || >=24.2.0` (for `import.meta.main` in the CLI
-and unflagged `require(esm)`; node 20/21/23 are EOL).
+Minimum version support: `node ^22.18.0 || >=24.2.0` (for unflagged `require(esm)`;
+node 20/21/23 are EOL).
 
 ## Contributing
 

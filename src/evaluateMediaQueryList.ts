@@ -1,8 +1,41 @@
-import type { FeatureNode, GeneralEnclosedNode, QueryListNode } from "media-query-parser";
+/**
+ * evaluateMediaQueryList.ts — the hub: shared types, kleene3 combinators,
+ * options/config construction, and the media-query-list entry point.
+ *
+ * v2 surface: evaluation is internally Kleene3; the public entry points
+ * return Evaluation (Kleene3 | "syntax-error"), where "syntax-error" means
+ * media-query-parser rejected the string input under the options' revision.
+ */
+
+import type {
+  FeatureNode,
+  GeneralEnclosedNode,
+  ParserError,
+  QueryListNode,
+  ValueNode,
+} from "media-query-parser";
 import { isParserError, parseMediaQueryList } from "media-query-parser";
+import {
+  DEFAULT_KNOWN_FEATURES,
+  getFeatureDefinitionsForRevision,
+  type Revision,
+  resolveFeatureWithDefinitions,
+  toParserRevision,
+} from "./definitions.ts";
 import { evaluateMediaQuery_ } from "./evaluateMediaQuery.ts";
 
+export type { Revision };
+export {
+  DEFAULT_KNOWN_FEATURES,
+  getFeatureDefinitionsForRevision,
+  resolveFeatureWithDefinitions,
+  toParserRevision,
+};
+
 export type Kleene3 = "true" | "false" | "unknown";
+
+/** Surface return type: kleene3, or "syntax-error" when the revision's grammar rejects the input. */
+export type Evaluation = Kleene3 | "syntax-error";
 
 const isKleene3 = (value: unknown): value is Kleene3 =>
   value === "true" || value === "false" || value === "unknown";
@@ -59,6 +92,27 @@ export type FeatureKnowledge =
       extraValues?: Record<string, number | "unknown">;
     };
 
+/** A feature definition as stored in config (values/extraValues converted for lookup). */
+export type KnownFeature =
+  | {
+      type: "discrete";
+      values: Set<string | number>;
+    }
+  | {
+      type: "range";
+      valueType: "length" | "integer" | "resolution";
+      canBeZero: boolean;
+      canBeNegative: boolean;
+      extraValues: Map<string, number | "unknown">;
+    }
+  | {
+      type: "range";
+      valueType: "ratio";
+      canNumeratorBeZero: boolean;
+      canDenominatorBeZero: boolean;
+      extraValues: Map<string, number | "unknown">;
+    };
+
 export interface ResolvedFeature {
   name: string;
   context: "boolean" | "value" | "range";
@@ -66,120 +120,58 @@ export interface ResolvedFeature {
   raw: FeatureNode;
 }
 
+/**
+ * Placeholder for the ranges phase (interval arithmetic / dead detection).
+ * Declared now so the envValues type makes space for ranges; passing one at
+ * runtime throws until that phase lands.
+ */
+export interface ValueContinuousRange {
+  min: ValueNode;
+  max: ValueNode;
+}
+
+/**
+ * v2 options: world (revision-scoped definitions + callbacks) and environment
+ * (mediaType + envValues) merged into one object.
+ */
 export interface EvaluateOptions {
-  isPrint?: Kleene3;
-  features?: Record<string, FeatureKnowledge>;
-  resolveFeature?: (feature: ResolvedFeature) => Kleene3;
-  evaluateGeneralEnclosed?: (node: GeneralEnclosedNode) => Kleene3;
+  /**
+   * The world's revision: a parser grammar key or a feature-knowledge era
+   * (see definitions.ts). String inputs are parsed under the parser key in
+   * effect at the revision's date; feature worlds resolve the same way.
+   * Default "latest" (the newest supported revision).
+   */
+  revision?: Revision;
+  /** The device's media type. Default "unknown" (value-ignorance). */
+  mediaType?: "screen" | "print" | "unknown";
+  /**
+   * Environment snapshot: concrete feature values held simultaneously
+   * (arrays model spec multi-match, e.g. display-mode). Features present
+   * resolve definitively; known features absent from a provided envValues
+   * default to "unknown" (partial environment).
+   */
+  envValues?: Record<string, Array<ValueNode | ValueContinuousRange>>;
+  /**
+   * Feature resolver callback — defines unknown features or augments known
+   * ones. Must return a valid Kleene3; anything else throws. Default:
+   * resolveFeatureWithDefinitions(getFeatureDefinitionsForRevision(revision),
+   * { shouldAllowUnknownFeatures: false, shouldAllowUnknownFeatureExtensions: false }).
+   */
+  customEvaluateFeature?: (feature: ResolvedFeature) => Kleene3;
+  /**
+   * Override for general-enclosed nodes (reserved for future syntax and
+   * extensions). Must return a valid Kleene3. Default: () => "false".
+   */
+  customEvaluateGeneralEnclosed?: (node: GeneralEnclosedNode) => Kleene3;
 }
 
 export type EvaluatorConfig = {
-  resolveFeature: (node: FeatureNode) => Kleene3;
-  evaluateGeneralEnclosed: (node: GeneralEnclosedNode) => Kleene3;
-  isPrint: Kleene3;
-  features: Map<
-    string,
-    | {
-        type: "discrete";
-        values: Set<string | number>;
-      }
-    | {
-        type: "range";
-        valueType: "length" | "integer" | "resolution";
-        canBeZero: boolean;
-        canBeNegative: boolean;
-        extraValues: Map<string, number | "unknown">;
-      }
-    | {
-        type: "range";
-        valueType: "ratio";
-        canNumeratorBeZero: boolean;
-        canDenominatorBeZero: boolean;
-        extraValues: Map<string, number | "unknown">;
-      }
-  >;
+  customEvaluateFeature: (node: FeatureNode) => Kleene3;
+  customEvaluateGeneralEnclosed: (node: GeneralEnclosedNode) => Kleene3;
+  mediaType: "screen" | "print" | "unknown";
+  definitions: Map<string, KnownFeature>;
+  envValues: Map<string, Array<ValueNode | ValueContinuousRange>>;
 };
-
-export const DEFAULT_KNOWN_FEATURES: Record<string, FeatureKnowledge> = {
-  "color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
-  "display-mode": {
-    type: "discrete",
-    values: [
-      "application",
-      "fullscreen",
-      "standalone",
-      "minimal-ui",
-      "browser",
-      "picture-in-picture",
-    ],
-  },
-  "dynamic-range": { type: "discrete", values: ["standard", "high"] },
-  "environment-blending": { type: "discrete", values: ["opaque", "additive", "subtractive"] },
-  orientation: { type: "discrete", values: ["portrait", "landscape"] },
-  "prefers-bold-text": { type: "discrete", values: ["no-preference", "bold"] },
-  "prefers-color-scheme": { type: "discrete", values: ["light", "dark"] },
-  "prefers-contrast": { type: "discrete", values: ["no-preference", "less", "more", "custom"] },
-  "prefers-reduced-data": { type: "discrete", values: ["no-preference", "reduce"] },
-  "prefers-reduced-motion": { type: "discrete", values: ["no-preference", "reduce"] },
-  "prefers-reduced-transparency": { type: "discrete", values: ["no-preference", "reduce"] },
-  scan: { type: "discrete", values: ["interlace", "progressive"] },
-  "ua-color-scheme": { type: "discrete", values: ["light", "dark"] },
-  "video-color-gamut": { type: "discrete", values: ["srgb", "p3", "rec2020"] },
-  "video-dynamic-range": { type: "discrete", values: ["standard", "high"] },
-  "any-hover": { type: "discrete", values: ["none", "hover"] },
-  "any-pointer": { type: "discrete", values: ["none", "coarse", "fine"] },
-  "forced-colors": { type: "discrete", values: ["none", "active"] },
-  hover: { type: "discrete", values: ["none", "hover"] },
-  "inverted-colors": { type: "discrete", values: ["none", "inverted"] },
-  "nav-controls": { type: "discrete", values: ["none", "back"] },
-  "overflow-block": { type: "discrete", values: ["none", "scroll", "paged"] },
-  "overflow-inline": { type: "discrete", values: ["none", "scroll"] },
-  pointer: { type: "discrete", values: ["none", "coarse", "fine"] },
-  update: { type: "discrete", values: ["none", "slow", "fast"] },
-  scripting: { type: "discrete", values: ["none", "initial-only", "enabled"] },
-  grid: { type: "discrete", values: [0, 1] },
-  resolution: {
-    type: "range",
-    valueType: "resolution",
-    canBeZero: true,
-    canBeNegative: false,
-    extraValues: { infinite: Number.POSITIVE_INFINITY },
-  },
-  "device-height": { type: "range", valueType: "length", canBeZero: true, canBeNegative: false },
-  "device-width": { type: "range", valueType: "length", canBeZero: true, canBeNegative: false },
-  height: { type: "range", valueType: "length", canBeZero: true, canBeNegative: false },
-  width: { type: "range", valueType: "length", canBeZero: true, canBeNegative: false },
-  "device-aspect-ratio": {
-    type: "range",
-    valueType: "ratio",
-    canNumeratorBeZero: true,
-    canDenominatorBeZero: true,
-  },
-  "aspect-ratio": {
-    type: "range",
-    valueType: "ratio",
-    canNumeratorBeZero: true,
-    canDenominatorBeZero: true,
-  },
-  color: { type: "range", valueType: "integer", canBeZero: true, canBeNegative: false },
-  "horizontal-viewport-segments": {
-    type: "range",
-    valueType: "integer",
-    canBeZero: true,
-    canBeNegative: false,
-  },
-  "color-index": { type: "range", valueType: "integer", canBeZero: true, canBeNegative: false },
-  monochrome: { type: "range", valueType: "integer", canBeZero: true, canBeNegative: false },
-  "vertical-viewport-segments": {
-    type: "range",
-    valueType: "integer",
-    canBeZero: true,
-    canBeNegative: false,
-  },
-};
-
-const entries = <T extends string, U>(obj: Record<T, U>): [T, U][] =>
-  Object.entries(obj) as [T, U][];
 
 const toResolvedFeature = (node: FeatureNode): ResolvedFeature => {
   if (!("value" in node)) {
@@ -194,45 +186,86 @@ const toResolvedFeature = (node: FeatureNode): ResolvedFeature => {
   return { name: node.feature, context: node.context, value, raw: node };
 };
 
-export const createEvaluatorConfig = (options?: EvaluateOptions): EvaluatorConfig => {
-  const features: EvaluatorConfig["features"] = new Map();
-  for (const [name, data] of entries({ ...DEFAULT_KNOWN_FEATURES, ...options?.features })) {
+/**
+ * Build a config from an explicit definitions record. Exported for tests and
+ * advanced composition; most callers want createEvaluatorConfig, which
+ * resolves definitions from the options' revision.
+ */
+export const createEvaluatorConfigFromDefinitions = (
+  definitionsRecord: Record<string, FeatureKnowledge>,
+  options?: EvaluateOptions,
+): EvaluatorConfig => {
+  const definitions: EvaluatorConfig["definitions"] = new Map();
+  for (const [name, data] of Object.entries(definitionsRecord)) {
     if (data.type === "discrete") {
-      features.set(name, { ...data, values: new Set(data.values ?? []) });
+      definitions.set(name, { ...data, values: new Set(data.values ?? []) });
     } else {
-      features.set(name, { ...data, extraValues: new Map(entries(data?.extraValues ?? {})) });
+      definitions.set(name, {
+        ...data,
+        extraValues: new Map(Object.entries(data.extraValues ?? {})),
+      });
     }
   }
-  const resolveFeature = options?.resolveFeature;
-  const evaluateGeneralEnclosed = options?.evaluateGeneralEnclosed;
+
+  const customEvaluateFeature =
+    options?.customEvaluateFeature ??
+    resolveFeatureWithDefinitions(definitionsRecord, {
+      shouldAllowUnknownFeatures: false,
+      shouldAllowUnknownFeatureExtensions: false,
+    });
+  const customEvaluateGeneralEnclosed =
+    options?.customEvaluateGeneralEnclosed ?? ((): Kleene3 => "false");
+
+  const mediaType = options?.mediaType ?? "unknown";
+  if (mediaType !== "screen" && mediaType !== "print" && mediaType !== "unknown") {
+    throw new TypeError(
+      `mediaType option must be "screen", "print", or "unknown"; received ${JSON.stringify(mediaType)}`,
+    );
+  }
+
   return {
-    resolveFeature: (node) =>
+    customEvaluateFeature: (node) =>
       assertKleene3(
-        resolveFeature ? resolveFeature(toResolvedFeature(node)) : "unknown",
-        "resolveFeature() return value",
+        customEvaluateFeature(toResolvedFeature(node)),
+        "customEvaluateFeature() return value",
       ),
-    // Per CSS Media Queries, unrecognized general-enclosed content makes the
-    // query "not all", i.e. always false
-    evaluateGeneralEnclosed: (node) =>
+    customEvaluateGeneralEnclosed: (node) =>
       assertKleene3(
-        evaluateGeneralEnclosed ? evaluateGeneralEnclosed(node) : "false",
-        "evaluateGeneralEnclosed() return value",
+        customEvaluateGeneralEnclosed(node),
+        "customEvaluateGeneralEnclosed() return value",
       ),
-    isPrint: assertKleene3(options?.isPrint ?? "unknown", "isPrint option"),
-    features,
+    mediaType,
+    definitions,
+    envValues: new Map(Object.entries(options?.envValues ?? {})),
   };
 };
 
-export const evaluateMediaQueryList = (
-  mediaQueryList: string | QueryListNode,
-  options?: EvaluateOptions,
-): Kleene3 => {
-  const mql =
-    typeof mediaQueryList === "string" ? parseMediaQueryList(mediaQueryList) : mediaQueryList;
+export const createEvaluatorConfig = (options?: EvaluateOptions): EvaluatorConfig =>
+  createEvaluatorConfigFromDefinitions(
+    getFeatureDefinitionsForRevision(options?.revision ?? "latest"),
+    options,
+  );
 
-  return isParserError(mql)
+/**
+ * Evaluate a media query list. String input is parsed with the options'
+ * revision first; a parser error returns "syntax-error" without evaluating.
+ * Node input bypasses the revision parse check (the caller owns it); a
+ * ParserError node yields "false".
+ */
+export const evaluateMediaQueryList = (
+  mediaQueryList: string | QueryListNode | ParserError,
+  options?: EvaluateOptions,
+): Evaluation => {
+  if (typeof mediaQueryList === "string") {
+    const revision = toParserRevision(options?.revision ?? "latest");
+    const parsed = parseMediaQueryList(mediaQueryList, { revision });
+    return isParserError(parsed)
+      ? "syntax-error"
+      : evaluateMediaQueryList_(parsed, createEvaluatorConfig(options));
+  }
+  return isParserError(mediaQueryList)
     ? "false"
-    : evaluateMediaQueryList_(mql, createEvaluatorConfig(options));
+    : evaluateMediaQueryList_(mediaQueryList, createEvaluatorConfig(options));
 };
 
 export const evaluateMediaQueryList_ = (

@@ -1,23 +1,35 @@
+/**
+ * evaluateMediaInParens.ts — a parenthesised term: a nested condition, a
+ * feature, or general-enclosed content (delegated to config's handler).
+ */
+
 import type { InParensNode, ParserError } from "media-query-parser";
 import { isParserError, parseMediaCondition } from "media-query-parser";
 import { evaluateMediaCondition_ } from "./evaluateMediaCondition.ts";
 import { evaluateMediaFeature_ } from "./evaluateMediaFeature.ts";
-import type { EvaluateOptions, EvaluatorConfig, Kleene3 } from "./evaluateMediaQueryList.ts";
-import { createEvaluatorConfig } from "./evaluateMediaQueryList.ts";
+import type {
+  EvaluateOptions,
+  Evaluation,
+  EvaluatorConfig,
+  Kleene3,
+} from "./evaluateMediaQueryList.ts";
+import { createEvaluatorConfig, toParserRevision } from "./evaluateMediaQueryList.ts";
 
 export const evaluateMediaInParens = (
-  inParens: string | InParensNode,
+  inParens: string | InParensNode | ParserError,
   options?: EvaluateOptions,
-): Kleene3 => {
+): Evaluation => {
   let ip: InParensNode | ParserError;
   if (typeof inParens === "string") {
-    const mc = parseMediaCondition(`(${inParens})`);
+    const revision = toParserRevision(options?.revision ?? "latest");
+    const mc = parseMediaCondition(`(${inParens})`, { revision });
     ip = isParserError(mc) ? mc : mc.nodes[0];
   } else {
     ip = inParens;
   }
 
-  return isParserError(ip) ? "false" : evaluateMediaInParens_(ip, createEvaluatorConfig(options));
+  if (isParserError(ip)) return typeof inParens === "string" ? "syntax-error" : "false";
+  return evaluateMediaInParens_(ip, createEvaluatorConfig(options));
 };
 
 export const evaluateMediaInParens_ = (
@@ -29,6 +41,6 @@ export const evaluateMediaInParens_ = (
   } else if (inParens.node._t === "feature") {
     return evaluateMediaFeature_(inParens.node, config);
   } else {
-    return config.evaluateGeneralEnclosed(inParens.node);
+    return config.customEvaluateGeneralEnclosed(inParens.node);
   }
 };

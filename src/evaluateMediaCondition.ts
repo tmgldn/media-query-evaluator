@@ -1,16 +1,33 @@
-import type { ConditionNode } from "media-query-parser";
+/**
+ * evaluateMediaCondition.ts — media conditions (and/or/not) over parenthesised
+ * terms, combined with the kleene3 combinators.
+ */
+
+import type { ConditionNode, ParserError } from "media-query-parser";
 import { isParserError, parseMediaCondition } from "media-query-parser";
 import { evaluateMediaInParens_ } from "./evaluateMediaInParens.ts";
-import type { EvaluateOptions, EvaluatorConfig, Kleene3 } from "./evaluateMediaQueryList.ts";
-import { and, createEvaluatorConfig, not, or } from "./evaluateMediaQueryList.ts";
+import type {
+  EvaluateOptions,
+  Evaluation,
+  EvaluatorConfig,
+  Kleene3,
+} from "./evaluateMediaQueryList.ts";
+import { and, createEvaluatorConfig, not, or, toParserRevision } from "./evaluateMediaQueryList.ts";
 
 export const evaluateMediaCondition = (
-  condition: string | ConditionNode,
+  condition: string | ConditionNode | ParserError,
   options?: EvaluateOptions,
-): Kleene3 => {
-  const mc = typeof condition === "string" ? parseMediaCondition(condition) : condition;
-
-  return isParserError(mc) ? "false" : evaluateMediaCondition_(mc, createEvaluatorConfig(options));
+): Evaluation => {
+  if (typeof condition === "string") {
+    const revision = toParserRevision(options?.revision ?? "latest");
+    const parsed = parseMediaCondition(condition, { revision });
+    return isParserError(parsed)
+      ? "syntax-error"
+      : evaluateMediaCondition_(parsed, createEvaluatorConfig(options));
+  }
+  return isParserError(condition)
+    ? "false"
+    : evaluateMediaCondition_(condition, createEvaluatorConfig(options));
 };
 
 export const evaluateMediaCondition_ = (

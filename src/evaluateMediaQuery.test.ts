@@ -1,5 +1,6 @@
-import { strictEqual } from "node:assert/strict";
+import { strictEqual, throws } from "node:assert/strict";
 import { test } from "node:test";
+import type { ParserError } from "media-query-parser";
 import { isParserError, parseMediaQuery } from "media-query-parser";
 import { evaluateMediaQuery } from "./evaluateMediaQuery.ts";
 
@@ -8,6 +9,8 @@ const r = ([s = ""]: TemplateStringsArray) => {
   if (isParserError(node)) throw new Error(`unexpected parse error in test: ${s}`);
   return node;
 };
+
+const errorNode = (): ParserError => ({ _errid: "INVALID_QUERY", start: 0, end: 0 });
 
 test("media query", () => {
   strictEqual(evaluateMediaQuery(r`all`), "true");
@@ -21,29 +24,58 @@ test("media query", () => {
 });
 
 test("media query parse errors", () => {
-  strictEqual(evaluateMediaQuery(""), "false");
-  strictEqual(evaluateMediaQuery("not all, not all"), "false");
-  strictEqual(evaluateMediaQuery("not all, all"), "false");
-  strictEqual(evaluateMediaQuery("???"), "false");
+  // string inputs: parser errors surface as "syntax-error"
+  strictEqual(evaluateMediaQuery(""), "syntax-error");
+  strictEqual(evaluateMediaQuery("not all, not all"), "syntax-error");
+  strictEqual(evaluateMediaQuery("not all, all"), "syntax-error");
+  strictEqual(evaluateMediaQuery("???"), "syntax-error");
+  strictEqual(evaluateMediaQuery("layer"), "syntax-error");
+  // node inputs bypass the revision parse check; an error node yields "false"
+  strictEqual(evaluateMediaQuery(errorNode()), "false");
 });
 
 test("media query string input", () => {
   strictEqual(evaluateMediaQuery("screen"), "unknown");
-  strictEqual(evaluateMediaQuery("print", { isPrint: "true" }), "true");
+  strictEqual(evaluateMediaQuery("print", { mediaType: "print" }), "true");
 });
 
 test("media query print environment", () => {
-  strictEqual(evaluateMediaQuery(r`print`, { isPrint: "true" }), "true");
-  strictEqual(evaluateMediaQuery(r`print`, { isPrint: "false" }), "false");
-  strictEqual(evaluateMediaQuery(r`print`, { isPrint: "unknown" }), "unknown");
-  strictEqual(evaluateMediaQuery(r`screen`, { isPrint: "true" }), "false");
-  strictEqual(evaluateMediaQuery(r`screen`, { isPrint: "false" }), "true");
-  strictEqual(evaluateMediaQuery(r`screen`, { isPrint: "unknown" }), "unknown");
+  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "print" }), "true");
+  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "screen" }), "false");
+  strictEqual(evaluateMediaQuery(r`print`, { mediaType: "unknown" }), "unknown");
+  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "print" }), "false");
+  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "screen" }), "true");
+  strictEqual(evaluateMediaQuery(r`screen`, { mediaType: "unknown" }), "unknown");
 });
 
 test("media query only prefix is a no-op", () => {
   strictEqual(evaluateMediaQuery(r`only screen`), "unknown");
   strictEqual(evaluateMediaQuery(r`only print`), "unknown");
-  strictEqual(evaluateMediaQuery(r`only screen`, { isPrint: "true" }), "false");
-  strictEqual(evaluateMediaQuery(r`only print`, { isPrint: "true" }), "true");
+  strictEqual(evaluateMediaQuery(r`only screen`, { mediaType: "print" }), "false");
+  strictEqual(evaluateMediaQuery(r`only print`, { mediaType: "print" }), "true");
+});
+
+test("media query revision gate", () => {
+  // range context does not exist in the mq3 grammar → syntax-error
+  strictEqual(
+    evaluateMediaQuery("(width > 100px)", { revision: "mq3@2012-06-19" }),
+    "syntax-error",
+  );
+  // MQ3 grammar includes not/only prefixes (present since the first 2001 WD);
+  // mqp >= 3.2.0 parses them spec-correctly, so this evaluates, not syntax-errors
+  strictEqual(evaluateMediaQuery("not screen", { revision: "mq3@2012-06-19" }), "unknown");
+  // mq3-legal queries still evaluate
+  strictEqual(
+    evaluateMediaQuery("screen and (min-width: 5px)", { revision: "mq3@2012-06-19" }),
+    "unknown",
+  );
+  // mq4+ revisions accept range context
+  strictEqual(evaluateMediaQuery("(width > 100px)", { revision: "mq4@2014-06-05" }), "unknown");
+});
+
+test("media query mediaType validation", () => {
+  throws(
+    () => evaluateMediaQuery(r`screen`, { mediaType: "yes" as "screen" }),
+    /mediaType option must be "screen", "print", or "unknown"/,
+  );
 });
