@@ -13,6 +13,7 @@ import type {
   Kleene3,
 } from "./evaluateMediaQueryList.ts";
 import { and, createEvaluatorConfig, not, or, toParserRevision } from "./evaluateMediaQueryList.ts";
+import { tryMergeCondition } from "./rangeMerging.ts";
 
 export const evaluateMediaCondition = (
   condition: string | ConditionNode | ParserError,
@@ -34,6 +35,8 @@ export const evaluateMediaCondition_ = (
   condition: ConditionNode,
   config: EvaluatorConfig,
 ): Kleene3 => {
+  const merged = tryMergeCondition(condition, config);
+  if (merged !== undefined) return merged;
   if (condition.op === "and") {
     return and(...condition.nodes.map((inParens) => evaluateMediaInParens_(inParens, config)));
   } else if (condition.op === "or") {

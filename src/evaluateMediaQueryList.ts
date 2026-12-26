@@ -171,6 +171,12 @@ export type EvaluatorConfig = {
   mediaType: "screen" | "print" | "unknown";
   definitions: Map<string, KnownFeature>;
   envValues: Map<string, Array<ValueNode | ValueContinuousRange>>;
+  /**
+   * Ranges phase (interval arithmetic over single-feature condition trees).
+   * Disabled when the user provides customEvaluateFeature: the world is then
+   * opaque (bounds/types of callback-defined features are unknown).
+   */
+  rangeMerging: boolean;
 };
 
 const toResolvedFeature = (node: FeatureNode): ResolvedFeature => {
@@ -237,6 +243,7 @@ export const createEvaluatorConfigFromDefinitions = (
     mediaType,
     definitions,
     envValues: new Map(Object.entries(options?.envValues ?? {})),
+    rangeMerging: options?.customEvaluateFeature === undefined,
   };
 };
 

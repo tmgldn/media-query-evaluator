@@ -115,7 +115,8 @@ test("length feature in value context", () => {
 
 test("ratio feature in value context", () => {
   strictEqual(evaluateMediaFeature(r`(aspect-ratio: 2/1)`), "unknown");
-  strictEqual(evaluateMediaFeature(r`(aspect-ratio: 0/1)`), "unknown");
+  // css-values: degenerate ratios (either number 0 or infinite) never match
+  strictEqual(evaluateMediaFeature(r`(aspect-ratio: 0/1)`), "false");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio: 5px)`), "false");
 });
 
@@ -149,7 +150,9 @@ test("ratio feature in range context", () => {
   strictEqual(evaluateMediaFeature(r`(aspect-ratio > 2)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio > 2/1)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio > 5px)`), "false");
-  strictEqual(evaluateMediaFeature(r`(aspect-ratio = 0/1)`), "unknown");
+  strictEqual(evaluateMediaFeature(r`(aspect-ratio = 0/1)`), "false");
+  strictEqual(evaluateMediaFeature(r`(aspect-ratio = 1/0)`), "false");
+  strictEqual(evaluateMediaFeature(r`(aspect-ratio = 2/1)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio <= 0/1)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio >= 0/1)`), "unknown");
   strictEqual(evaluateMediaFeature(r`(aspect-ratio > 0/1)`), "unknown");

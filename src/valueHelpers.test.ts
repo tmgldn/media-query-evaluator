@@ -137,4 +137,10 @@ test("compareResolution", () => {
   strictEqual(compareResolution(dim(1, "x"), dim(2, "dppx")), "lt");
   strictEqual(compareResolution(dim(96, "dpi"), dim(2.54, "dpcm")), "gt");
   strictEqual(compareResolution(dim(2.54, "dpcm"), dim(96, "dpi")), "lt");
+  // cross-unit: 1dppx = 96dpi = (96/2.54) dpcm
+  strictEqual(compareResolution(dim(96, "dpi"), dim(1, "dppx")), "eq");
+  strictEqual(compareResolution(dim(1, "dppx"), dim(96, "dpi")), "eq");
+  strictEqual(compareResolution(dim(1, "dpi"), dim(1, "dppx")), "lt");
+  strictEqual(compareResolution(dim(1, "dppx"), dim(1, "dpi")), "gt");
+  strictEqual(compareResolution(dim(2.54, "dpcm"), dim(1, "dppx")), "lt");
 });

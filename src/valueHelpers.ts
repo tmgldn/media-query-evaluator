@@ -166,6 +166,11 @@ const ABSOLUTE_LENGTH_UNIT_MAP = new Map<AbsoluteLengthUnit, number>([
 const toPx = (value: Omit<DimensionNode, "unit"> & { unit: AbsoluteLengthUnit }): number => {
   return value.value * (ABSOLUTE_LENGTH_UNIT_MAP.get(value.unit) ?? 1);
 };
+/** Canonical px value of a length; undefined for relative units (incomparable with px). */
+export const lengthToPx = (value: LengthValueNode): number | undefined => {
+  if (value._t === "number") return 0;
+  return hasAbsoluteLengthUnit(value) ? toPx(value) : undefined;
+};
 
 // ---
 
@@ -212,18 +217,43 @@ export const compareResolution = (
   a: ResolutionValueNode,
   b: ResolutionValueNode,
 ): "lt" | "eq" | "gt" => {
-  const aX = toX(a);
-  const bX = toX(b);
+  const aX = resolutionToX(a);
+  const bX = resolutionToX(b);
   if (aX === bX) return "eq";
   else if (aX > bX) return "gt";
   else return "lt";
 };
 
+// dppx per unit: 1dppx = 96dpi = (96/2.54) dpcm; "x" aliases dppx (map default 1)
 const RESOLUTION_UNIT_MAP = new Map<ResolutionUnit, number>([
-  ["dpi", 96],
-  ["dpcm", 96 / 2.54],
+  ["dpi", 1 / 96],
+  ["dpcm", 2.54 / 96],
   ["dppx", 1],
 ]);
-const toX = (value: ResolutionValueNode): number => {
+export const resolutionToX = (value: ResolutionValueNode): number => {
   return value.value * (RESOLUTION_UNIT_MAP.get(value.unit) ?? 1);
+};
+
+// ---
+
+export type Relation = "lt" | "eq" | "gt" | "unknown" | "incomparable";
+
+/** Whether `op` holds for a comparison relation; undefined when undecidable. */
+export const satisfies = (
+  op: ">" | ">=" | "<" | "<=" | "=",
+  relation: Relation,
+): boolean | undefined => {
+  if (relation === "unknown" || relation === "incomparable") return undefined;
+  switch (op) {
+    case ">":
+      return relation === "gt";
+    case ">=":
+      return relation === "gt" || relation === "eq";
+    case "<":
+      return relation === "lt";
+    case "<=":
+      return relation === "lt" || relation === "eq";
+    case "=":
+      return relation === "eq";
+  }
 };

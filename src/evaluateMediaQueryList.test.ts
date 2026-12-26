@@ -176,7 +176,8 @@ test("value features", () => {
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2/1)`), "unknown");
   // number-node ratio values reach the resolver's ratio case (ternary true branches)
   strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 2)`), "unknown");
-  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 0)`), "unknown");
+  // a single 0 is the ratio 0/1: degenerate (css-values) → never matches
+  strictEqual(evaluateMediaQueryList(r`(aspect-ratio: 0)`), "false");
   strictEqual(
     evaluateMediaQueryList(r`(aspect-ratio: 2/1)`, { customEvaluateFeature: resolveFeature }),
     "true",

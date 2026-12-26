@@ -26,6 +26,8 @@ import type {
   ValueContinuousRange,
 } from "./evaluateMediaQueryList.ts";
 import { createEvaluatorConfig, toParserRevision } from "./evaluateMediaQueryList.ts";
+import { expandDoubleRange, normalizeFeatureNode } from "./rangeMerging.ts";
+import type { Relation } from "./valueHelpers.ts";
 import {
   compareLength,
   compareRatio,
@@ -34,6 +36,7 @@ import {
   isValueLength,
   isValueRatio,
   isValueResolution,
+  satisfies,
 } from "./valueHelpers.ts";
 
 export const evaluateMediaFeature = (
@@ -54,8 +57,6 @@ export const evaluateMediaFeature = (
 
 const ZERO_NUMBER = { _t: "number", value: 0, flag: "integer", start: 0, end: 0 } as const;
 const ZERO_RESOLUTION = { _t: "dimension", value: 0, unit: "x", start: 0, end: 0 } as const;
-
-type Relation = "lt" | "eq" | "gt" | "unknown" | "incomparable";
 
 const zeroFor = (knowledge: KnownFeature): ValueNode =>
   knowledge.type === "range" && knowledge.valueType === "resolution"
@@ -85,22 +86,6 @@ const compareNumeric = (knowledge: KnownFeature, a: ValueNode, b: ValueNode): Re
       return isValueRatio(a) && isValueRatio(b) ? compareRatio(a, b) : "unknown";
     case "resolution":
       return isValueResolution(a) && isValueResolution(b) ? compareResolution(a, b) : "unknown";
-  }
-};
-
-const satisfies = (op: ">" | ">=" | "<" | "<=" | "=", relation: Relation): boolean | undefined => {
-  if (relation === "unknown" || relation === "incomparable") return undefined;
-  switch (op) {
-    case ">":
-      return relation === "gt";
-    case ">=":
-      return relation === "gt" || relation === "eq";
-    case "<":
-      return relation === "lt";
-    case "<=":
-      return relation === "lt" || relation === "eq";
-    case "=":
-      return relation === "eq";
   }
 };
 
@@ -216,24 +201,8 @@ const canBeFalsy = (knowledge: KnownFeature): boolean =>
     (knowledge.valueType === "ratio" ? knowledge.canNumeratorBeZero : knowledge.canBeZero));
 
 export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorConfig): Kleene3 => {
-  const isMin = feature.feature.startsWith("min-");
-  const isMax = feature.feature.startsWith("max-");
-
-  if ((isMin || isMax) && feature.context === "value" && feature.value._t !== "ident") {
-    return evaluateMediaFeature_(
-      {
-        _t: "feature",
-        context: "range",
-        ops: 1,
-        feature: feature.feature.slice(4),
-        op: isMin ? ">=" : "<=",
-        value: feature.value,
-        start: feature.start,
-        end: feature.end,
-      },
-      config,
-    );
-  }
+  const normalized = normalizeFeatureNode(feature);
+  if (normalized !== feature) return evaluateMediaFeature_(normalized, config);
 
   const knowledge = config.definitions.get(feature.feature);
   if (knowledge === undefined) {
@@ -295,9 +264,12 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
     }
     if (knowledge.valueType === "ratio") {
       if (isValueRatio(feature.value)) {
-        const comparison = compareRatio(feature.value, ZERO_NUMBER);
-        const isImpossible = comparison === "eq" && !knowledge.canNumeratorBeZero;
-        return isImpossible ? "false" : resolveHeld();
+        const l = feature.value._t === "number" ? feature.value.value : feature.value.left;
+        const r = feature.value._t === "number" ? 1 : feature.value.right;
+        // css-values: degenerate ratios (either number 0 or infinite) never match;
+        // non-degenerate values are within knowledge → environment/resolver
+        if (l === 0 || r === 0) return "false";
+        return resolveHeld();
       }
       return config.customEvaluateFeature(feature);
     }
@@ -322,43 +294,7 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
   }
 
   if (feature.ops === 2) {
-    return evaluateMediaCondition_(
-      {
-        _t: "condition",
-        op: "and",
-        nodes: [
-          {
-            _t: "in-parens",
-            node: {
-              _t: "feature",
-              context: "range",
-              ops: 1,
-              feature: feature.feature,
-              op: feature.minOp === "<" ? ">" : ">=",
-              value: feature.minValue,
-              start: feature.minValue.start,
-              end: feature.minValue.end,
-            },
-          },
-          {
-            _t: "in-parens",
-            node: {
-              _t: "feature",
-              context: "range",
-              ops: 1,
-              feature: feature.feature,
-              op: feature.maxOp,
-              value: feature.maxValue,
-              start: feature.maxValue.start,
-              end: feature.maxValue.end,
-            },
-          },
-        ],
-        start: feature.start,
-        end: feature.end,
-      },
-      config,
-    );
+    return evaluateMediaCondition_(expandDoubleRange(feature), config);
   }
 
   const held = config.envValues.get(feature.feature);
@@ -375,12 +311,13 @@ export const evaluateMediaFeature_ = (feature: FeatureNode, config: EvaluatorCon
       const l = feature.value._t === "number" ? feature.value.value : feature.value.left;
       const r = feature.value._t === "number" ? 1 : feature.value.right;
 
+      // css-values: a degenerate ratio never matches an equality test
+      if (feature.op === "=" && (l === 0 || r === 0)) return "false";
+
       const isImpossible =
         (l === 0 &&
           r !== 0 &&
-          ((feature.op === "=" && !knowledge.canNumeratorBeZero) ||
-            (feature.op === "<=" && !knowledge.canNumeratorBeZero) ||
-            feature.op === "<")) ||
+          ((feature.op === "<=" && !knowledge.canNumeratorBeZero) || feature.op === "<")) ||
         (l === 0 &&
           r === 0 &&
           (!knowledge.canNumeratorBeZero || !knowledge.canDenominatorBeZero) &&
